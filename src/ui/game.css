@@ -1,4 +1,4 @@
-:root { color-scheme: dark; --clay: #e4472f; --ink: #1d1113; --panel: #2a181a; --line: #4b3033; --chalk: #fff4e4; --soft: #d9bfb4; --bronze: #ffb52e; --team: #17a398; }
+:root { color-scheme: dark; --clay: #e4472f; --ink: #1d1113; --panel: #2a181a; --line: #4b3033; --chalk: #fff4e4; --soft: #d9bfb4; --bronze: #ffb52e; --team: #17a398; --foe: #a98bff; --team-text: #8ff0e4; --foe-text: #d5c6ff; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -79,9 +79,10 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 .side.foe { justify-content: flex-start; }
 .side b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .side.foe b { text-align: right; }
+.pairs .side { height: 48px; } .pairs .side b { font-size: 14px; line-height: 1.25; white-space: pre; }
 .side i { flex: none; width: 17px; height: 17px; border: 3px solid var(--line); border-radius: 50%; }
 .side.me i.on { background: var(--team); border-color: var(--team); }
-.side.foe i.on { background: #8b6cf0; border-color: #8b6cf0; }
+.side.foe i.on { background: var(--foe); border-color: var(--foe); }
 #clock { min-width: 74px; margin: 0; padding: 7px 12px; border-radius: 8px; background: var(--chalk); color: var(--ink); font: 400 22px/1.15 "Bowlby One", Impact, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
 #clock.hot { background: var(--bronze); }
 #banner { position: absolute; left: 50%; top: 19vh; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: 92vw; text-align: center; pointer-events: none; }
@@ -104,13 +105,24 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #result th { padding: 2px 4px; color: var(--soft); font-size: 13px; font-weight: 500; text-align: right; }
 #result td { padding: 6px 4px; border-top: 2px solid var(--line); font-weight: 700; text-align: right; }
 #result td:first-child { text-align: left; }
-#result .ours td:first-child { color: #8ff0e4; } #result .theirs td:first-child { color: #d5c6ff; }
+#result .ours td:first-child { color: var(--team-text); } #result .theirs td:first-child { color: var(--foe-text); }
 #awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
 #awards li { display: grid; align-content: start; gap: 2px; padding: 10px; border-radius: 9px; background: var(--chalk); color: var(--ink); }
 #awards b { font: 400 16px/1.15 "Bowlby One", Impact, sans-serif; } #awards span { font-weight: 700; } #awards small { font-size: 13px; line-height: 1.25; }
 #awards:empty { display: none; }
 #result .fighters { width: 100%; }
 .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+[data-phase="end"] :is(footer, #net) { display: none; }
+#settings { width: min(560px, 94vw); max-height: 92vh; overflow: auto; padding: 22px; border: 3px solid var(--ink); border-radius: 14px; background: var(--panel); color: var(--chalk); }
+#settings[open] { display: grid; gap: 14px; }
+#settings::backdrop { background: rgba(42, 13, 22, .6); }
+#settings .field input, #settings .field select { flex: none; width: 220px; }
+#settings .field { font-size: 16px; }
+#keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
+#keys li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+#keys button { min-width: 104px; padding: 0 10px; font-size: 15px; }
+#keys button[aria-pressed="true"], #closeSettings { background: var(--bronze); }
+@media (max-width: 560px) { #keys { grid-template-columns: 1fr; } }
 #notice { position: absolute; left: 50%; top: 40vh; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 14px 24px; border: 3px solid var(--ink); border-radius: 10px; background: var(--chalk); color: var(--ink); font-size: 19px; font-weight: 700; text-align: center; }
 #net { position: absolute; left: 18px; bottom: 14px; margin: 0; padding: 5px 10px; border-radius: 6px; background: var(--ink); color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
 #net.slow { color: var(--bronze); }

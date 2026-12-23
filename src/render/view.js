@@ -20,6 +20,7 @@ export class View {
     this.effects = new Effects(this.stage.scene);
     this.actors = new Map(); this.bricks = new Map(); this.drops = new Map();
     this.time = 0; this.watch = null; // id of the fighter the camera follows
+    this.crown = null; // id of whoever wears the crown
     this.own = null;   // id of your fighter, which gets a ring underfoot
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.86, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COLORS.chalk, transparent: true, opacity: 0.85, depthWrite: false }));
     this.stage.scene.add(this.ring);
@@ -37,6 +38,9 @@ export class View {
   }
   #remove(a) { this.stage.scene.remove(a.rig.root); a.trail?.dispose(); a.warning.dispose(); }
 
+  /** Rebuild the fighters, after the team colours change. */
+  repaint() { for (const a of this.actors.values()) this.#remove(a); this.actors.clear(); }
+
   /** Remember where everyone was, so frames between ticks can be blended. */
   beforeStep(world) {
     for (const f of world.fighters) { const a = this.#actor(f); a.was = { x: f.x, y: f.y, z: f.z, face: f.face }; }
@@ -46,7 +50,7 @@ export class View {
     let a = this.actors.get(f.id);
     if (a && a.champion !== f.champion) { this.#remove(a); a = null; }
     if (!a) {
-      const rig = new RIGS[f.champion](f.team);
+      const rig = new RIGS[f.champion](f.team); if (f.id === this.crown) rig.crown();
       a = { rig, champion: f.champion, warning: new Warning(this.stage.scene), trail: f.champion === "dummy" ? null : new Trail(this.stage.scene, 0xffe7a0), was: { x: f.x, y: f.y, z: f.z, face: f.face }, steps: 0 };
       this.stage.scene.add(rig.root); this.actors.set(f.id, a);
     }

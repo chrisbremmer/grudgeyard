@@ -27,3 +27,11 @@ export function awards(players, stats) {
   }
   return out;
 }
+
+/** The seat of whoever did most to win, who wears the crown in the next match. */
+export function best(bout) {
+  const worth = (s) => s.damage + s.knockouts * 40 + s.bells * 20;
+  let top = -1;
+  bout.players.forEach((p, i) => { if ((p.side === bout.side) === bout.won && (top < 0 || worth(bout.stats[i]) > worth(bout.stats[top]))) top = i; });
+  return top;
+}

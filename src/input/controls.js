@@ -1,10 +1,22 @@
-// Keyboard, mouse and trackpad. Bindings are data, so the settings screen can change them later.
+// Keyboard, mouse and trackpad. The settings window changes BINDINGS in place.
 export const BINDINGS = {
   up: ["KeyW", "ArrowUp"], down: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"],
   primary: ["Mouse0", "KeyJ"], secondary: ["Mouse2", "KeyF"], power: ["KeyQ"], dash: ["Space"], guard: ["KeyE", "ShiftLeft"], ultimate: ["KeyR"],
   cancel: ["KeyC"],
 };
-const LABELS = { Mouse0: "Click", Mouse2: "Right click", Space: "Space" };
+export const DEFAULTS = structuredClone(BINDINGS);
+/** Make this the main key for an action. If something else used it, the two swap, so nothing is ever left without a key. */
+export function rebind(action, code, bindings = BINDINGS) {
+  const old = bindings[action][0];
+  if (old === code) return;
+  for (const [other, codes] of Object.entries(bindings)) if (other !== action && codes.includes(code)) {
+    const rest = codes.filter((c) => c !== code);
+    bindings[other] = codes[0] === code ? [old, ...rest] : rest;
+  }
+  bindings[action] = [code, ...bindings[action].slice(1).filter((c) => c !== code)];
+}
+const LABELS = { Mouse0: "Click", Mouse2: "Right click", Space: "Space", ShiftLeft: "Left Shift", ShiftRight: "Right Shift", CapsLock: "Caps Lock", ArrowUp: "Up arrow", ArrowDown: "Down arrow", ArrowLeft: "Left arrow", ArrowRight: "Right arrow",
+  Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Minus: "-", Equal: "=", Backslash: "\\" };
 export const keyLabel = (action, bindings = BINDINGS) => LABELS[bindings[action][0]] ?? bindings[action][0].replace(/^Key|^Digit/, "");
 
 export class Controls {

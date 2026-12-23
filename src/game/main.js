@@ -4,13 +4,16 @@ import { PLAYABLE, championOf } from "../sim/champions.js";
 import { dummyBrain, brainFor, LEVELS } from "../sim/brains.js";
 import { zoneAt } from "../match/rules.js";
 import { Bout } from "../match/bout.js";
-import { Lobby, cleanName, fillWithComputers, MODES } from "../net/lobby.js";
+import { Lobby, cleanName, fillWithComputers, computerName, MODES } from "../net/lobby.js";
 import { LocalRoom } from "../net/local-room.js";
 import { openClaudeRoom } from "../platform/claude.js";
 import { View } from "../render/view.js";
 import { Hud } from "../ui/hud.js";
 import { MatchScreen } from "../ui/match-screen.js";
 import { LobbyPanel, fillChoosers } from "../ui/lobby-panel.js";
+import { Settings } from "../ui/settings.js";
+import { TEAM_COLOURS, setTeamColours } from "../render/toon.js";
+import { best } from "../match/awards.js";
 import { Sound } from "../audio/sound.js";
 import { Controls } from "../input/controls.js";
 import { Lessons, LESSONS } from "./lessons.js";
@@ -23,6 +26,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(`grudgeyard.${key}`, JSON.stringify(value)); } catch { /* private windows can refuse */ } },
 };
 
+setTeamColours(store.get("colours", "usual"));
 const view = new View($("game")), hud = new Hud(), sound = new Sound(), controls = new Controls($("game")), panel = new LobbyPanel();
 fillChoosers();
 const saved = store.get("fighter", "knell");
@@ -39,7 +43,7 @@ const skill = () => LEVELS[$("level").value].skill;
 
 function newWorld() {
   const title = game.screen === "title", spar = title || game.mode === "spar";
-  game.me = "me"; game.bout = null;
+  game.me = "me"; game.bout = null; view.crown = null;
   const star = PLAYABLE[Math.floor(Math.random() * PLAYABLE.length)];
   game.world = createWorld({ seed: Math.floor(Math.random() * 2 ** 31), fighters: [
     { id: "me", champion: title ? star : game.fighter, team: 0, x: -3.5, z: 0 },
@@ -77,21 +81,23 @@ function chooseFighter(fighter) {
 function startMatch(bout) {
   game.bout = bout; game.me = `p${bout.me}`; game.world = bout.world;
   game.screen = document.body.dataset.screen = "match"; controls.enabled = true; controls.release(); game.lessons = null; $("lesson").hidden = true;
-  view.watch = view.own = game.me; view.load(game.world);
+  view.crown = bout.crowned; view.watch = view.own = game.me; view.load(game.world);
   hud.setChampion(bout.players[bout.me].champion); screen.start(bout); touched.clear();
   $("again").disabled = false; $("again").textContent = "Rematch"; $("againNote").textContent = "";
   $("leave").textContent = "Leave match"; $("game").focus({ preventScroll: true });
 }
-function playComputer() {
+/** With `last`, fight the same computers again. */
+function playComputer(last = null) {
   game.lobby?.setReady(false);
+  if (last) { const star = best(last); startMatch(new Bout({ id: "solo", me: 0, changesOn: $("changes").checked, seed: last.seed + 1, players: last.players.map((p, i) => ({ ...p, crown: i === star, ...(i === last.me ? { champion: game.fighter } : {}) })) })); return; }
   const seed = Math.floor(Math.random() * 2 ** 31), players = [{ name: game.name, champion: game.fighter, side: 0, bot: null }];
-  if ($("mode").value === "duel") players.push({ name: "Computer", champion: other(game.fighter), side: 1, bot: skill() }); else fillWithComputers(players, seed, skill());
+  if ($("mode").value === "duel") players.push({ name: computerName(seed), champion: other(game.fighter), side: 1, bot: skill() }); else fillWithComputers(players, seed, skill());
   startMatch(new Bout({ id: "solo", me: 0, players, changesOn: $("changes").checked, seed }));
 }
 function leaveMatch() { if (game.bout?.remote) game.lobby.leave(); practice(); }
 
 const WHY = {
-  left: (n) => `${n} went back to practice`, gone: (n) => `${n} left, so the match is over`, lost: (n) => `The connection to ${n} was lost, so the match is over`,
+  left: (n) => `${n} left, so the match is over`, gone: (n) => `${n} left, so the match is over`, lost: (n) => `The connection to ${n} was lost, so the match is over`,
   hidden: (n) => `${n} was away too long, so the match is over`, replaced: () => "Your connection dropped, so a computer took your place", start: (n) => `The match with ${n} didn't start. Trying again`,
 };
 function matchEnded(reason, name) {
@@ -168,7 +174,7 @@ function react(events) {
     else if (e.type === "wall" && e.broke) sound.play("wallBreaks", at);
     else if (e.type === "climb") { const f = game.world.fighters.find((o) => o.id === e.id); sound.play("pit", at); hud.number(f.x, f.z, 20, { size: 36, color: hurt ?? "#ffb52e" }); }
     else if (e.type === "burn") hud.number(e.x, e.z, e.damage, { size: 20, color: hurt ?? "#ffb52e" });
-    else if (e.type === "ko") sound.play("ko", at);
+    else if (e.type === "ko") { sound.play("ko", at); if (e.id === game.bout?.crowned) screen.toppled(e.id); }
     else if (e.type === "land") sound.play(e.radius ? "land" : "", at);
     else if (e.type === "cast") sound.play(CASTS[e.ability] ?? "", at);
     else if (e.type === "release") sound.play(RELEASES[e.ability] ?? "", at);
@@ -192,7 +198,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const waiting = game.bout?.remote ? game.lobby.waiting : null;
-  if (waiting) owed = 0; else owed += dt * game.speed; // speed is for slow-motion checks
+  if (waiting || (settings.open && !game.bout?.remote)) owed = 0; else owed += dt * game.speed; // speed is for slow-motion checks
   while (owed >= DT) { owed -= DT; view.beforeStep(game.world); tick(); }
   view.aside = game.screen === "play" && innerWidth > 760 ? 2.6 : 0;
   if (game.bout) { // once you're down, watch your teammate
@@ -233,11 +239,11 @@ new ResizeObserver(resize).observe($("game"));
 $("enter").addEventListener("click", () => { sound.start(); sound.setVolume($("volume").value / 100); practice(); $("game").focus({ preventScroll: true }); });
 $("opponent").addEventListener("change", (e) => { setMode(e.target.value); $("game").focus(); });
 $("rebuild").addEventListener("click", () => { newWorld(); $("game").focus(); });
-$("solo").addEventListener("click", playComputer);
+$("solo").addEventListener("click", () => playComputer());
 $("ready").addEventListener("click", () => { game.lobby.setReady(!game.lobby.ready); statsIn = 0; $("game").focus({ preventScroll: true }); });
 $("leave").addEventListener("click", leaveMatch); $("back").addEventListener("click", leaveMatch);
 $("again").addEventListener("click", () => {
-  if (!game.bout.remote) { playComputer(); return; }
+  if (!game.bout.remote) { playComputer(game.bout); return; }
   game.lobby.again(); $("again").disabled = true;
 });
 for (const b of document.querySelectorAll("[data-fighter]")) b.addEventListener("click", () => {
@@ -255,10 +261,17 @@ $("changes").checked = store.get("changes", true);
 $("changes").addEventListener("change", (e) => { store.set("changes", e.target.checked); if (game.lobby) game.lobby.me.changesOn = e.target.checked; $("game").focus(); });
 $("volume").value = store.get("volume", 70);
 $("volume").addEventListener("input", (e) => { sound.setVolume(e.target.value / 100); store.set("volume", Number(e.target.value)); });
-$("volume").addEventListener("change", () => $("game").focus());
+$("shake").value = store.get("shake", matchMedia("(prefers-reduced-motion: reduce)").matches ? 20 : 100);
+const shake = () => { view.stage.shakeScale = $("shake").value / 100; }; shake();
+$("shake").addEventListener("input", () => { shake(); store.set("shake", Number($("shake").value)); });
+$("colours").replaceChildren(...Object.entries(TEAM_COLOURS).map(([id, set]) => new Option(set.name, id)));
+$("colours").value = store.get("colours", "usual"); if (!$("colours").value) $("colours").value = "usual";
+$("colours").addEventListener("change", (e) => { store.set("colours", e.target.value); setTeamColours(e.target.value); view.repaint(); });
+const settings = new Settings({ store,
+  onKeys: () => { hud.setChampion(hud.champion, true); game.lessons?.refresh(); },
+  onOpen: () => { controls.release(); controls.enabled = false; }, onClose: () => { controls.enabled = game.screen !== "title"; $("game").focus({ preventScroll: true }); } });
 addEventListener("keydown", (e) => { if (e.code === "Backquote" && e.target.tagName !== "INPUT") $("stats").hidden = !$("stats").hidden; });
 document.addEventListener("visibilitychange", () => game.lobby?.setHidden(document.hidden));
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) view.stage.shakeScale = 0.25;
 
 chooseFighter(game.fighter); newWorld(); resize();
 $("loading").hidden = true;

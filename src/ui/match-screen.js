@@ -1,7 +1,7 @@
 // Everything on screen that belongs to a match: score, clock, banners, the yard change cards and the result.
 import { CHANGES } from "../sim/changes.js";
 import { TIMES, WINS, zoneAt } from "../match/rules.js";
-import { awards } from "../match/awards.js";
+import { awards, best } from "../match/awards.js";
 import { CHAMPIONS } from "../sim/champions.js";
 
 const $ = (id) => document.getElementById(id);
@@ -21,11 +21,16 @@ export class MatchScreen {
 
   start(bout) {
     this.bout = bout; this.shown = ""; this.flash = null; this.lastCount = 0; this.wasUp = false; this.wasClosing = false;
-    const team = (side) => bout.players.filter((p) => p.side === side).map((p) => p.name).join(" and ");
-    this.teams = [team(0), team(1)]; setText($("myName"), this.teams[bout.side]); setText($("foeName"), this.teams[1 - bout.side]);
+    const team = (side) => bout.players.filter((p) => p.side === side).map((p) => p.name).join(" & ");
+    this.teams = [team(0), team(1)]; // two names go on two lines
+    setText($("myName"), this.teams[bout.side].replace(" & ", "\n")); setText($("foeName"), this.teams[1 - bout.side].replace(" & ", "\n"));
+    $("score").classList.toggle("pairs", bout.players.length > 2);
     for (const id of ["pick", "result", "banner"]) $(id).hidden = true;
   }
-  stop() { this.bout = null; for (const id of ["pick", "result", "banner"]) $(id).hidden = true; }
+  stop() { this.bout = null; delete document.body.dataset.phase; for (const id of ["pick", "result", "banner"]) $(id).hidden = true; }
+
+  /** Whoever wore the crown is down. */
+  toppled(id) { const p = this.bout?.players[Number(id.slice(1))]; if (p) { this.flash = { title: "Crown toppled", detail: `${p.name} is down`, t: 1.8 }; this.sound.play("toppled"); } }
 
   #choose(n) {
     this.locked = true; this.onPick(n); this.sound.play("picked");
@@ -47,7 +52,7 @@ export class MatchScreen {
     this.wasClosing = closing; this.wasUp = m.bell.up;
 
     const key = `${m.phase}:${m.round}`, fresh = key !== this.shown; this.shown = key;
-    if (fresh) { $("pick").hidden = m.phase !== "pick"; $("result").hidden = m.phase !== "end"; this.flash = null; }
+    if (fresh) { document.body.dataset.phase = m.phase; $("pick").hidden = m.phase !== "pick"; $("result").hidden = m.phase !== "end"; this.flash = null; }
     if (m.phase === "ready") {
       const count = Math.ceil(TIMES.ready - m.t), last = m.changes.at(-1);
       if (count !== this.lastCount && count > 0) this.sound.play("tick"); this.lastCount = count;
@@ -85,12 +90,12 @@ export class MatchScreen {
     const won = b.won, make = (tag, text) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; return el; };
     this.sound.play(won ? "won" : "lost");
     setText($("result").querySelector("h2"), won ? "You win" : `${this.teams[1 - me]} ${b.players.length > 2 ? "win" : "wins"}`);
-    setText($("resultScore"), `${m.score[me]} rounds to ${m.score[1 - me]}`);
+    setText($("resultScore"), `Final score ${m.score[me]} to ${m.score[1 - me]}. ${b.players[best(b)].name === b.players[b.me].name && best(b) === b.me ? "You wear" : `${b.players[best(b)].name} wears`} the crown in a rematch`);
     const row = (tag, cells) => { const tr = make("tr"); tr.append(...cells.map((c) => make(tag, c))); return tr; };
     const order = b.players.map((p, i) => i).sort((x, y) => (b.players[x].side !== me) - (b.players[y].side !== me) || (y === b.me) - (x === b.me));
     $("result").querySelector("thead").replaceChildren(row("th", ["", "Damage", "Knockouts", "Slams", "Walls", "Pits"]));
     $("result").querySelector("tbody").replaceChildren(...order.map((i) => {
-      const s = b.stats[i], tr = row("td", [`${b.players[i].name}, ${CHAMPIONS[b.players[i].champion].name}`, s.damage, s.knockouts, s.slams, s.walls, s.drops]);
+      const s = b.stats[i], tr = row("td", [`${b.players[i].name}, ${CHAMPIONS[b.players[i].champion].name}${b.players[i].bot === null ? "" : " (computer)"}`, s.damage, s.knockouts, s.slams, s.walls, s.drops]);
       tr.className = b.players[i].side === me ? "ours" : "theirs"; return tr;
     }));
     $("awards").replaceChildren(...awards(b.players, b.stats).map((a) => { const li = make("li"); li.append(make("b", a.title), make("span", a.name), make("small", a.line)); return li; }));

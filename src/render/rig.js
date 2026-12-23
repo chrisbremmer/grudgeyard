@@ -20,6 +20,15 @@ class Rig {
     this.flash = 0; this.squash = 0; this.squashSpeed = 0; this.walk = 0; this.tumble = 0; this.drop = 0;
   }
   paint(color) { const m = toon(color); this.materials.push(m); return m; }
+  /** For whoever did best in the last match. */
+  crown() {
+    const gold = toon(0xffd23b), g = new THREE.Group(); g.position.set(0, this.crownY + 0.14, -0.02); g.rotation.z = -0.1; g.scale.setScalar(1.7);
+    this.tall += 0.55; // keep the name and health clear of it
+    g.add(part(new THREE.CylinderGeometry(0.25, 0.22, 0.14, 14, 1, true), toon(0xffd23b, { side: THREE.DoubleSide })), part(new THREE.TorusGeometry(0.225, 0.035, 6, 18), gold, { at: [0, -0.07, 0], turn: [Math.PI / 2, 0, 0] }));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(part(new THREE.ConeGeometry(0.07, 0.2, 5), gold, { at: [Math.sin(a) * 0.24, 0.14, Math.cos(a) * 0.24] })); }
+    this.head.add(g);
+  }
+  crownY = 0.52;
   hit(strength) { this.flash = 1; this.squashSpeed -= strength * 9; }
 
   base(f, at, dt, time) {

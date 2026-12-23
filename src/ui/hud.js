@@ -1,6 +1,7 @@
 // The heads-up display: ability row, health and energy, plus bars and numbers drawn above fighters.
 import { CHAMPIONS, championOf, abilityOf } from "../sim/champions.js";
 import { keyLabel } from "../input/controls.js";
+import { COLORS } from "../render/toon.js";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = {
@@ -38,8 +39,8 @@ export class Hud {
     this.setChampion("knell");
   }
 
-  setChampion(champion) {
-    if (champion === this.champion) return;
+  setChampion(champion, again = false) {
+    if (champion === this.champion && !again) return;
     this.champion = champion; this.wasReady = {};
     const def = CHAMPIONS[champion];
     $("footer").setAttribute("aria-label", `${def.name}'s abilities`);
@@ -80,16 +81,21 @@ export class Hud {
     const c = this.pen, st = view.stage;
     c.clearRect(0, 0, st.width, st.height);
     c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
-    if (show) for (const [i, f] of world.fighters.entries()) {
-      const at = view.above(f.id); if (!at || f.dead) continue;
-      const share = f.hp / championOf(f).hp, w = 74, h = 11, x = at.x - w / 2, y = at.y;
-      const lag = this.bars.get(f.id) ?? share, next = Math.max(share, lag - dt * 0.6); this.bars.set(f.id, next);
-      c.fillStyle = "#1d1113"; c.fillRect(x - 3, y - 3, w + 6, h + 6);
-      c.fillStyle = "#fff4e4"; c.fillRect(x, y, w * next, h);
-      c.fillStyle = f.team === 0 ? "#17a398" : "#a98bff"; c.fillRect(x, y, w * share, h);
-      if (names) { c.font = "700 14px Rubik, sans-serif"; c.lineWidth = 5; c.strokeStyle = "#1d1113"; c.strokeText(names[i], at.x, y - 12); c.fillStyle = f.team === 0 ? "#8ff0e4" : "#d5c6ff"; c.fillText(names[i], at.x, y - 12); }
-      const a = abilityOf(f);
-      if (a && f.act.phase === "windup" && a.windup > 0.4) { c.fillStyle = "#1d1113"; c.fillRect(x - 3, y + 14, w + 6, 9); c.fillStyle = "#fff4e4"; c.fillRect(x, y + 15, w * Math.min(1, f.act.t / a.windup), 5); }
+    if (show) {
+      const w = names ? 62 : 74, h = names ? 9 : 11, tall = names ? 32 : 0;
+      const tags = world.fighters.flatMap((f, i) => { const at = f.dead ? null : view.above(f.id); return at ? [{ f, i, x: at.x, y: at.y }] : []; }).sort((a, b) => b.y - a.y);
+      // In a scrum, stack the tags upwards instead of on top of each other.
+      if (names) tags.forEach((t, k) => { for (const o of tags.slice(0, k)) if (Math.abs(o.x - t.x) < w + 14 && o.y - t.y < tall) t.y = o.y - tall; });
+      for (const { f, i, x: mid, y } of tags) {
+        const share = f.hp / championOf(f).hp, x = mid - w / 2;
+        const lag = this.bars.get(f.id) ?? share, next = Math.max(share, lag - dt * 0.6); this.bars.set(f.id, next);
+        c.fillStyle = "#1d1113"; c.fillRect(x - 3, y - 3, w + 6, h + 6);
+        c.fillStyle = "#fff4e4"; c.fillRect(x, y, w * next, h);
+        c.fillStyle = COLORS.bars[f.team]; c.fillRect(x, y, w * share, h);
+        if (names) { c.font = "700 14px Rubik, sans-serif"; c.lineWidth = 5; c.strokeStyle = "#1d1113"; c.strokeText(names[i], mid, y - 12); c.fillStyle = COLORS.text[f.team]; c.fillText(names[i], mid, y - 12); }
+        const a = abilityOf(f);
+        if (a && f.act.phase === "windup" && a.windup > 0.4) { c.fillStyle = "#1d1113"; c.fillRect(x - 3, y + h + 3, w + 6, 9); c.fillStyle = "#fff4e4"; c.fillRect(x, y + h + 4, w * Math.min(1, f.act.t / a.windup), 5); }
+      }
     }
     this.numbers = this.numbers.filter((n) => (n.t += dt) < 0.85);
     for (const n of this.numbers) {

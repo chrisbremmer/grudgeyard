@@ -50,7 +50,7 @@ export class SnipRig extends PersonRig {
     this.bell.add(part(bladeGeometry(), steel, { at: [0, 0.32, 0] }), part(ball, ribbon, { at: [0, 0.3, 0], scale: [0.12, 0.09, 0.1] }), part(new THREE.TorusGeometry(0.17, 0.05, 8, 18), dark, { at: [0, -0.02, 0] }));
     this.hands = [-1, 1].map(() => { const m = part(ball, chalk, { scale: [0.11, 0.11, 0.11] }); b.add(m); return m; });
     this.arms = [arm(this, coat, 0.085), arm(this, coat, 0.085)];
-    this.tall = 2.75;
+    this.tall = 2.75; this.crownY = 0.6;
     this.pose = { yaw: 0.2, pitch: 0.4, x: 0.35, y: 0.95, z: 0.4, twist: 0, lean: 0, crouch: 0, bell: 1 };
     this.tip = new THREE.Vector3(); this.neck = new THREE.Vector3();
   }

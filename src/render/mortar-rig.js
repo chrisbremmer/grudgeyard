@@ -47,7 +47,7 @@ export class MortarRig extends PersonRig {
     this.bell.add(part(trowelGeometry(), steel, { scale: [1.15, 1.05, 1.15] }), part(ball, leather, { at: [0, -0.02, 0], scale: [0.13, 0.13, 0.13] }));
     this.hands = [-1, 1].map(() => { const m = part(ball, leather, { scale: [0.18, 0.18, 0.18] }); b.add(m); return m; });
     this.arms = [arm(this, skin, 0.15), arm(this, skin, 0.15)];
-    this.tall = 2.6;
+    this.tall = 2.6; this.crownY = 0.45;
     this.pose = { yaw: 1.2, pitch: 0.6, x: 0.3, y: 0.8, z: 0.55, twist: 0, lean: 0, crouch: 0, bell: 1 };
     this.tip = new THREE.Vector3(); this.neck = new THREE.Vector3();
   }

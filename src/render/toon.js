@@ -8,6 +8,19 @@ export const COLORS = {
   teams: [0x17a398, 0x6a4bd1], teamsDark: [0x0c6c69, 0x432a94],
 };
 
+/** Fighter colours, and the lighter versions for bars and text. Yours first. */
+export const TEAM_COLOURS = {
+  usual: { name: "Teal and purple", teams: [0x17a398, 0x6a4bd1], dark: [0x0c6c69, 0x432a94], bars: ["#17a398", "#a98bff"], text: ["#8ff0e4", "#d5c6ff"] },
+  strong: { name: "Blue and yellow", teams: [0x2b6fe0, 0xf2c31b], dark: [0x17428f, 0xa67c08], bars: ["#4c8df5", "#ffd93b"], text: ["#b5d2ff", "#ffeda0"] },
+};
+export function setTeamColours(id) {
+  const set = TEAM_COLOURS[id] ?? TEAM_COLOURS.usual;
+  COLORS.teams = set.teams; COLORS.teamsDark = set.dark; COLORS.bars = set.bars; COLORS.text = set.text;
+  const css = globalThis.document?.documentElement.style;
+  css?.setProperty("--team", set.bars[0]); css?.setProperty("--foe", set.bars[1]); css?.setProperty("--team-text", set.text[0]); css?.setProperty("--foe-text", set.text[1]);
+}
+setTeamColours("usual");
+
 const steps = new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat);
 steps.minFilter = steps.magFilter = THREE.NearestFilter;
 steps.needsUpdate = true;

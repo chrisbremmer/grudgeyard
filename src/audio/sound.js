@@ -77,6 +77,7 @@ export class Sound {
       flare: () => { thump(140, 0.7); this.hiss(400, 4200, 0.28, 0.65 * g, { ...o, attack: 0.02, q: 0.5 }); },
       fireLit: () => { this.hiss(200, 1400, 0.5, 0.6 * g, { ...o, attack: 0.12, q: 0.5 }); this.tone(110, 60, 0.5, 0.4 * g, o); },
       fireBursts: () => { thump(120, 0.7); this.hiss(1600, 180, 0.3, 0.7 * g, { ...o, type: "lowpass" }); },
+      toppled: () => { [784, 622, 523, 392].forEach((hz, i) => this.bell(hz, 0.9, 0.34, { wait: 0.12 + i * 0.1 })); this.hiss(2400, 5200, 0.3, 0.25, { wait: 0.1, attack: 0.02, q: 3 }); },
       nip: () => { this.hiss(2600, 6200, 0.08, 0.26 * g, { ...o, attack: 0.02, q: 3 }); this.tone(1900, 2600, 0.05, 0.07 * g, { ...o, type: "triangle" }); },
       dart: () => { this.hiss(700, 4800, 0.16, 0.42 * g, { ...o, attack: 0.02, q: 1.6 }); this.tone(1300, 2300, 0.14, 0.09 * g, { ...o, type: "triangle" }); },
       slash: () => { this.hiss(1800, 5200, 0.1, 0.36 * g, { ...o, attack: 0.02, q: 2 }); this.bell(rnd(1180, 1320), 0.16, 0.12 * g, o); },

@@ -27,8 +27,7 @@
       <button id="rebuild" type="button">Rebuild yard</button>
     </span>
     <button id="leave" type="button">Leave match</button>
-    <label for="volume">Sound</label>
-    <input id="volume" type="range" min="0" max="100" step="5" value="70">
+    <button id="openSettings" type="button">Settings</button>
   </div>
 </header>
 
@@ -84,6 +83,15 @@
   <button id="enter" type="button" hidden>Enter the yard</button>
   <p id="touch" hidden>You'll need a keyboard and a mouse or trackpad to play. Open this on a computer.</p>
 </main>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <label class="field" for="volume">Sound <input id="volume" type="range" min="0" max="100" step="5" value="70"></label>
+  <label class="field" for="shake">Screen shake <input id="shake" type="range" min="0" max="100" step="10" value="100"></label>
+  <label class="field" for="colours">Team colours <select id="colours"></select></label>
+  <h2>Keys</h2>
+  <ul id="keys"></ul>
+  <div class="row"><button id="resetKeys" type="button">Reset keys</button><button id="closeSettings" type="button">Done</button></div>
+</dialog>
 <pre id="stats" hidden></pre>
 
 <script type="importmap">

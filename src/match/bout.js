@@ -41,6 +41,7 @@ export class Bout {
   get mine() { return this.world.fighters[this.me]; }
   get theirs() { return this.world.fighters[this.foe]; }
   get over() { return this.m.phase === "end"; }
+  get crowned() { const i = this.players.findIndex((p) => p.crown); return i < 0 ? null : `p${i}`; }
   get won() { return this.m.score[this.side] > this.m.score[1 - this.side]; }
   /** Which seat's computer runs this fighter. */
   #runs(seat, who) { const p = this.players[who]; return !!p && (p.bot === null ? who === seat : seat === 0); }

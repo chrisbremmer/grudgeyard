@@ -6,6 +6,7 @@
 // change during a match, so there is never a second host.
 import { Bout, validChampion } from "../match/bout.js";
 import { LatencyProbe } from "./latency-probe.js";
+import { best } from "../match/awards.js";
 import { PLAYABLE } from "../sim/champions.js";
 
 const INVITE_MS = 4000;   // give up on an invitation nobody answered
@@ -173,9 +174,9 @@ export class Lobby {
   /** Who we're waiting on for a rematch, and who has already asked. */
   rematchers() { const all = [...this.mates.values()]; return { waiting: all.filter((m) => !m.again).map((m) => m.name), asked: all.filter((m) => m.again).map((m) => m.name) }; }
   #rematch() {
-    const { id, me, seed, m, players } = this.bout;
+    const { id, me, seed, m, players } = this.bout, star = best(this.bout);
     this.accepted = null;
-    this.#open({ id: rematchId(id), seat: me, seed: (seed + 104729) % 2 ** 31, changesOn: m.changesOn, players: players.map((p, i) => ({ ...p, champion: i === me ? this.me.champion : this.mates.get(i)?.next ?? p.champion })) });
+    this.#open({ id: rematchId(id), seat: me, seed: (seed + 104729) % 2 ** 31, changesOn: m.changesOn, players: players.map((p, i) => ({ ...p, crown: i === star, champion: i === me ? this.me.champion : this.mates.get(i)?.next ?? p.champion })) });
   }
 
   leave() { if (this.bout) this.#finish(null); }
@@ -202,12 +203,15 @@ export class Lobby {
   close() { this.stop(); this.closed = true; }
 }
 
+const COMPUTERS = ["Clod", "Pebble", "Gristle", "Soot", "Nubbin", "Thud", "Crumb", "Splint"];
+export const computerName = (seed, n = 0) => COMPUTERS[(seed + n * 3) % COMPUTERS.length];
+
 /** Fill a 2v2 up to two a side. Nobody shares a fighter with their teammate if it can be helped. */
 export function fillWithComputers(players, seed, skill) {
   for (let n = 0; players.length < 4; n++) {
     const side = players.filter((p) => p.side === 0).length < 2 ? 0 : 1, taken = players.filter((p) => p.side === side).map((p) => p.champion);
     const free = PLAYABLE.filter((id) => !taken.includes(id));
-    players.push({ peer: "", name: `Computer ${n + 1}`, champion: free[(seed >>> (n * 3)) % free.length], side, bot: skill });
+    players.push({ peer: "", name: computerName(seed, n), champion: free[(seed >>> (n * 3)) % free.length], side, bot: skill });
   }
   return players;
 }
