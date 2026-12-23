@@ -9,6 +9,12 @@ const ICONS = {
   smashOut: '<path d="M4 24h30M25 13l11 11-11 11"/><path d="M36 6v9M36 33v9M42 12l-3 5M43 36l-4-5"/>',
   heave: '<path d="M7 36c4-26 26-28 32-6"/><path d="m31 27 8 5 4-9"/><path d="M29 41h16"/>',
   brace: '<path d="M24 6c9 0 10 9 11 18 1 6 5 8 5 12H8c0-4 4-6 5-12 1-9 2-18 11-18Z"/><path d="M20 41h8"/>',
+  ember: '<path d="M26 8c1 8 11 10 11 20a12 12 0 0 1-24 0c0-6 4-8 5-13 3 2 4 4 4 7 3-3 5-8 4-14Z"/>',
+  yank: '<path d="M42 8 22 28"/><path d="M27 23c5 6 3 16-7 16-8 0-12-7-9-13"/><path d="m7 30 4-5 5 4"/>',
+  longYank: '<path d="M44 6 24 26"/><path d="M29 21c5 6 3 16-7 16-8 0-12-7-9-13"/><path d="m9 28 4-5 5 4"/><path d="M5 8v14M12 5v10M30 42h12"/>',
+  flicker: '<path d="M32 9c1 6 8 9 8 17a9 9 0 0 1-18 0c0-5 3-6 4-10 2 1 3 3 3 5 2-2 4-6 3-12Z"/><path d="M4 18h11M8 27h8M3 36h14"/>',
+  flare: '<circle cx="24" cy="24" r="8"/><path d="M24 4v7M24 37v7M4 24h7M37 24h7M10 10l5 5M33 33l5 5M38 10l-5 5M15 33l-5 5"/>',
+  wildfire: '<path d="M10 22c1 5 5 6 5 12a6 6 0 0 1-12 0c0-5 5-6 7-12ZM25 13c1 7 7 10 7 18a8 8 0 0 1-16 0c0-8 7-10 9-18ZM39 22c1 5 6 6 6 12a6 6 0 0 1-12 0c0-5 4-6 6-12Z"/><path d="M5 45h38"/>',
   lastCall: '<path d="M24 15c6 0 7 5 8 11 0 4 4 5 4 8H12c0-3 4-4 4-8 1-6 2-11 8-11Z"/><path d="M14 4v6M24 3v7M34 4v6M8 42h32"/>',
 };
 const SLOTS = ["primary", "secondary", "dash", "guard", "power", "ultimate"];
@@ -17,7 +23,14 @@ export class Hud {
   constructor() {
     this.canvas = $("marks"); this.pen = this.canvas.getContext("2d");
     this.numbers = []; this.bars = new Map(); this.wasReady = {};
-    const def = CHAMPIONS.knell;
+    this.setChampion("knell");
+  }
+
+  setChampion(champion) {
+    if (champion === this.champion) return;
+    this.champion = champion; this.wasReady = {};
+    const def = CHAMPIONS[champion];
+    $("footer").setAttribute("aria-label", `${def.name}'s abilities`);
     $("abilities").innerHTML = SLOTS.map((slot) => {
       const id = def.slots[slot];
       return `<li class="${slot}" data-ability="${id}" title="${def.abilities[id].name}"><div class="icon"><svg viewBox="0 0 48 48">${ICONS[id]}</svg><s></s><b></b></div><kbd>${keyLabel(slot)}</kbd></li>`;
@@ -37,7 +50,7 @@ export class Hud {
   update(me, dt) {
     const def = championOf(me), hp = me.hp / def.hp, fresh = [];
     $("health").style.transform = $("lag").style.transform = `scaleX(${hp})`;
-    $("healthText").textContent = Math.ceil(me.hp);
+    $("healthText").textContent = Math.ceil(Math.max(0, me.hp));
     $("energy").style.transform = `scaleX(${me.energy / 100})`;
     for (const item of this.items) {
       const a = def.abilities[item.id], left = me.cooldowns[item.id] ?? 0, short = me.energy < (a.cost ?? 0), ready = left <= 0 && !short;

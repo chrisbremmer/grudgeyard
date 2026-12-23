@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { Stage } from "./stage.js";
 import { YardView } from "./yard-view.js";
 import { KnellRig, DummyRig, bellGeometry, SWING_LEAD } from "./rig.js";
+import { WickRig, emberMesh, hookMesh } from "./wick-rig.js";
+import { MatchView } from "./match-view.js";
 import { Effects, Trail, Warning } from "./effects.js";
 import { abilityOf, championOf } from "../sim/champions.js";
 import { part, toon, COLORS } from "./toon.js";
@@ -18,6 +20,7 @@ export class View {
   load(world) {
     this.yard?.dispose();
     this.yard = new YardView(this.stage.scene, world.yard);
+    this.match?.dispose(); this.match = world.yard.bell ? new MatchView(this.stage.scene, world.yard) : null;
     for (const a of this.actors.values()) this.#remove(a);
     this.actors.clear();
   }
@@ -32,7 +35,7 @@ export class View {
     let a = this.actors.get(f.id);
     if (a && a.champion !== f.champion) { this.#remove(a); a = null; }
     if (!a) {
-      const rig = f.champion === "dummy" ? new DummyRig() : new KnellRig(f.team);
+      const rig = f.champion === "dummy" ? new DummyRig() : f.champion === "wick" ? new WickRig(f.team) : new KnellRig(f.team);
       a = { rig, champion: f.champion, warning: new Warning(this.stage.scene), trail: f.champion === "dummy" ? null : new Trail(this.stage.scene, 0xffe7a0), was: { x: f.x, y: f.y, z: f.z, face: f.face }, steps: 0 };
       this.stage.scene.add(rig.root); this.actors.set(f.id, a);
     }
@@ -44,7 +47,13 @@ export class View {
     for (const e of events) {
       const mine = e.id === this.watch || e.by === this.watch, near = this.watch === null ? 0.5 : mine ? 1 : 0.4;
       const actor = this.actors.get(e.id);
-      if (e.type === "hit") {
+      if (e.type === "contact") { // our hit on someone else's fighter, before their computer has confirmed it
+        actor?.rig.hit(e.launch ? 0.9 : 0.6);
+        fx.pow(e.x - e.dx * 0.3, 1.1, e.z - e.dz * 0.3, e.launch ? 1.7 : 1.05); fx.sparks(e.x, 1.1, e.z, e.launch ? 14 : 8, { dx: e.dx, dz: e.dz, speed: 11 });
+        st.shake((e.launch ? 0.34 : 0.16) * near, e.dx, e.dz);
+      } else if (e.type === "hit" && e.confirmed) {
+        if (e.launch) { fx.dust(e.x, e.z, 9, { dx: e.dx * 0.5, dz: e.dz * 0.5, speed: 6 }); fx.ring(e.x, e.z, 2.6); st.zoom(0.8); }
+      } else if (e.type === "hit") {
         const big = e.launch > 0;
         actor?.rig.hit(big ? 1 : 0.6);
         fx.pow(e.x - e.dx * 0.3, 1.1, e.z - e.dz * 0.3, big ? 1.9 : 1.15);
@@ -69,20 +78,33 @@ export class View {
         fx.pow(e.x, 1.2, e.z, 2.2, COLORS.bronze); fx.ring(e.x, e.z, 4.5, { color: COLORS.bronze, life: 0.45 }); fx.sparks(e.x, 1.2, e.z, 26, { speed: 14 });
         actor?.rig.hit(-0.8); st.shake(0.4 * near); if (mine) st.zoom(0.9);
       } else if (e.type === "land") {
+        if (!e.radius) { fx.dust(e.x, e.z, 7, { speed: 4 }); continue; }
         fx.ring(e.x, e.z, e.radius + 0.6, { life: 0.3 }); fx.dust(e.x, e.z, 14, { speed: 6, size: 0.35 }); this.yard.scar(e.x, e.z, 0.8);
         actor?.rig.hit(0.7); st.shake(0.28 * near);
       } else if (e.type === "bellLands") {
         fx.pow(e.x, 0.8, e.z, 4.4); fx.ring(e.x, e.z, e.radius + 1.6, { life: 0.5 }); fx.ring(e.x, e.z, e.radius, { color: COLORS.bronze, life: 0.7 });
         fx.dust(e.x, e.z, 34, { speed: 11, size: 0.6, color: 0xffd9b8 }); fx.shards(e.x, 0.6, e.z, 30, 0, 0, 0x9c2f22); fx.sparks(e.x, 0.6, e.z, 24, { speed: 17 });
         this.yard.scar(e.x, e.z, e.radius * 0.95); st.shake(0.95); st.zoom(1.8);
-      } else if (e.type === "ko") {
+      } else if (e.type === "fireBursts") {
+        fx.pow(e.x, 0.9, e.z, 2.3, 0xff9a2e); fx.ring(e.x, e.z, e.radius + 0.4, { color: 0xffe03d, life: 0.3 });
+        fx.sparks(e.x, 0.5, e.z, 16, { speed: 13, color: 0xffe03d }); fx.dust(e.x, e.z, 12, { speed: 5, size: 0.5, color: 0xff7a2e, y: 0.6 });
+        this.yard.scar(e.x, e.z, 0.7); st.shake(0.26);
+      } else if (e.type === "bellRung") {
+        fx.ring(e.x, e.z, 5.5, { color: COLORS.bronze, life: 0.6 }); fx.ring(e.x, e.z, 3, { life: 0.4 }); fx.sparks(e.x, 1.6, e.z, 22, { speed: 9 }); st.shake(0.25);
+        actor?.rig.hit(-0.6);
+      } else if (e.type === "burn") fx.sparks(e.x, 0.8, e.z, 4, { speed: 5, color: 0xff7a2e });
+      else if (e.type === "ko") {
         actor?.rig.hit(1.6); fx.pow(e.x, 1.1, e.z, 3); st.shake(0.6 * near); if (mine) st.zoom(1.5);
-      } else if (e.type === "brickBreaks") { fx.shards(e.x, 1.1, e.z, 10, 0, 0); fx.dust(e.x, e.z, 3, { y: 0.9 });
+      } else if (e.type === "brickBreaks") {
+        if (e.look === "ember") { fx.sparks(e.x, 1.1, e.z, 8, { speed: 6 }); fx.dust(e.x, e.z, 2, { y: 0.9, color: 0xff9a2e, size: 0.2 }); }
+        else if (e.look === "hook") fx.sparks(e.x, 1.1, e.z, 7, { speed: 8, color: COLORS.chalk });
+        else { fx.shards(e.x, 1.1, e.z, 10, 0, 0); fx.dust(e.x, e.z, 3, { y: 0.9 }); }
       } else if (e.type === "fall") fx.dust(e.x, e.z, 8, { speed: 4 });
       else if (e.type === "climb" || e.type === "spawn") {
         const a = this.actors.get(e.id); if (a) { a.rig.drop = 6; a.landing = true; const f = world.fighters.find((o) => o.id === e.id); a.was = { x: f.x, y: f.y, z: f.z, face: f.face }; }
       } else if (e.type === "release") {
         const f = world.fighters.find((o) => o.id === e.id), kind = championOf(f).abilities[e.ability].kind;
+        if (kind === "flare") { fx.pow(f.x, 1.2, f.z, 2.4, 0xffe03d); fx.ring(f.x, f.z, 2.9, { color: 0xffe03d, life: 0.3 }); fx.sparks(f.x, 1.2, f.z, 24, { speed: 13 }); }
         if (kind === "charge" || kind === "leap") fx.dust(f.x, f.z, 9, { speed: 5, dx: -e.dx * 0.6, dz: -e.dz * 0.6, size: 0.35 });
       }
     }
@@ -126,8 +148,10 @@ export class View {
     const progress = f.act.t / ability.windup;
     if (ability.kind === "arc") w.show("arc", [ability.range + 0.3, ability.arc], at.x, at.z, at.face, progress, mine);
     else if (ability.kind === "charge") w.show("lane", [ability.speed * ability.active + ability.reach, 1.7], at.x, at.z, at.face, progress, mine);
-    else if (ability.kind === "throw") w.show("lane", [11, 0.7], at.x, at.z, at.face, progress, mine);
-    else if (ability.kind === "leap" && f.act.lx !== undefined) w.show("circle", [ability.radius], f.act.lx, f.act.lz, 0, f.act.t / ability.active, mine);
+    else if (ability.kind === "throw") w.show("lane", [Math.min(ability.range, 14) , ability.size * 2], at.x, at.z, at.face, progress, mine);
+    else if (ability.kind === "flare") w.show("circle", [ability.radius + 0.4], at.x, at.z, 0, progress, mine);
+    else if (ability.kind === "fireLine") w.show("lane", [ability.gap * ability.steps + 1, ability.radius * 2], at.x, at.z, at.face, progress, mine);
+    else if (ability.kind === "leap" && ability.radius && f.act.lx !== undefined) w.show("circle", [ability.radius], f.act.lx, f.act.lz, 0, f.act.t / ability.active, mine);
     else w.hide();
   }
 
@@ -136,9 +160,16 @@ export class View {
     for (const b of world.bricks) {
       seen.add(b.id);
       let m = this.bricks.get(b.id);
-      if (!m) { m = part(new THREE.BoxGeometry(0.62, 0.32, 0.36), toon(COLORS.stone)); this.stage.scene.add(m); this.bricks.set(b.id, m); }
-      m.position.set(b.x, 1.05, b.z); m.rotation.set(this.time * 13, Math.atan2(b.dx, b.dz), this.time * 6);
-      if (b.speed > 15) this.effects.sparks(b.x, 1.05, b.z, 1, { speed: 2 });
+      const look = b.ability.look;
+      if (!m) { m = look === "ember" ? emberMesh() : look === "hook" ? hookMesh() : part(new THREE.BoxGeometry(0.62, 0.32, 0.36), toon(COLORS.stone)); this.stage.scene.add(m); this.bricks.set(b.id, m); }
+      m.position.set(b.x, 1.05, b.z);
+      if (look === "hook") {
+        m.rotation.set(0, Math.atan2(b.dx, b.dz), 0);
+        const from = this.actors.get(b.by)?.rig.tip, chain = m.userData.chain; // the chain runs back to the hand that threw it
+        if (from) { const end = m.worldToLocal(from.clone()); chain.position.copy(end).multiplyScalar(0.5); chain.scale.set(1, 1, end.length()); chain.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), end.normalize()); }
+      } else if (look === "ember") { m.rotation.set(0, Math.atan2(b.dx, b.dz), 0); m.scale.setScalar(1 + Math.sin(this.time * 40) * 0.08); this.effects.sparks(b.x, 1.05, b.z, 1, { speed: 1.5, color: 0xff9a2e }); }
+      else m.rotation.set(this.time * 13, Math.atan2(b.dx, b.dz), this.time * 6);
+      if (!look && b.speed > 15) this.effects.sparks(b.x, 1.05, b.z, 1, { speed: 2 });
     }
     for (const [id, m] of this.bricks) if (!seen.has(id)) { this.stage.scene.remove(m); this.bricks.delete(id); }
   }
@@ -148,6 +179,12 @@ export class View {
     for (const d of world.drops) {
       seen.add(d.id);
       let o = this.drops.get(d.id);
+      if (d.ability.look === "fire") {
+        if (!o) { o = { fire: true, warning: new Warning(this.stage.scene) }; this.drops.set(d.id, o); }
+        o.warning.show("circle", [d.ability.radius], d.x, d.z, 0, d.t / d.ability.fuse, d.team === 0);
+        if (Math.random() < 0.3) this.effects.sparks(d.x, 0.2, d.z, 1, { speed: 3, color: 0xff9a2e });
+        continue;
+      }
       if (!o) {
         const band = (r, y, thick) => part(new THREE.TorusGeometry(r, thick, 8, 36), toon(COLORS.bronzeDark), { at: [0, y, 0], turn: [Math.PI / 2, 0, 0] });
         o = { bell: part(bellGeometry(), toon(0xf09a1c)), warning: new Warning(this.stage.scene) };
@@ -158,7 +195,8 @@ export class View {
       o.warning.show("circle", [d.ability.radius], d.x, d.z, 0, k, d.team === 0);
       o.bell.scale.setScalar(4.1); o.bell.position.set(d.x, 1.6 + (1 - k * k) * 24, d.z); o.bell.rotation.set(Math.sin(this.time * 14) * 0.07, this.time * 2, 0);
     }
-    for (const [id, o] of this.drops) if (!seen.has(id)) { 
+    for (const [id, o] of this.drops) if (!seen.has(id)) {
+      if (o.fire) { o.warning.dispose(); this.drops.delete(id); continue; }
       // The bell stands where it fell for a moment, then sinks into the clay.
       if (!o.landed) { o.landed = this.time; o.warning.dispose(); }
       const t = this.time - o.landed, ring = Math.exp(-t * 7) * Math.sin(t * 38);

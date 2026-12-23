@@ -82,6 +82,9 @@ function stepBell(m, dt, { inRing }) {
   if (b.hold >= TIMES.bellHold) Object.assign(b, { up: false, wait: TIMES.bellAgain, rung: b.rung + 1, by: alone, owner: null, hold: 0 });
 }
 
+/** How close you must stand to ring the bell. If a pit has opened under it, the rim counts. */
+export const bellReach = ({ bell, pits }) => Math.max(BELL.radius, ...pits.filter((p) => Math.hypot(p.x - bell.x, p.z - bell.z) < p.r + 0.5).map((p) => p.r + 1.3));
+
 /** The closing line at this point in the round, or null while the whole yard is open. */
 export function zoneAt(m, bell) {
   if (m.phase !== "fight") return null;

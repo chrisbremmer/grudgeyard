@@ -6,11 +6,12 @@
 <style>body{margin:0;display:grid;grid-template-columns:1fr 1fr;height:100vh;gap:4px;background:#000}iframe{border:0;width:100%;height:100%}</style>
 </head>
 <body>
-<!-- Two players in one window. Both stay visible, so the browser pauses neither. The query is passed on to both. -->
+<!-- Two players in one window. Both stay visible, so the browser pauses neither. ?page=latency opens the latency test. Everything else in the query is passed on to both. -->
 <script>
+  const page = new URLSearchParams(location.search).get("page") === "latency" ? "latency.html" : "index.html";
   for (let i = 0; i < 2; i += 1) {
     const frame = document.createElement("iframe");
-    frame.src = `/latency.html${location.search}`;
+    frame.src = `/${page}${location.search}`;
     document.body.append(frame);
   }
 </script>

@@ -1,0 +1,29 @@
+// The panel for choosing a fighter, seeing who's here, and starting a match.
+import { CHAMPIONS } from "../sim/champions.js";
+const $ = (id) => document.getElementById(id);
+
+export class LobbyPanel {
+  constructor() { this.drawn = ""; }
+  /** state: "connecting", "slow", "off" or "live". */
+  draw({ state, people = [], ready, name, changesOn }) {
+    const key = JSON.stringify([state, people, ready, name, changesOn]);
+    if (key === this.drawn) return;
+    this.drawn = key;
+    const playable = people.filter((p) => !p.wrongBuild);
+    $("live").textContent = state === "connecting" ? "Connecting"
+      : state === "slow" ? "Still connecting. Check that you're signed in to Claude and were invited to this page."
+      : state === "off" ? "Live play isn't available here. You and your friend both need to be signed in to Claude and invited to this page by its owner. You can still play the computer."
+      : !people.length ? "Nobody else is here. Send a friend an invitation from the Share menu, and they'll appear here."
+      : ready ? (playable.some((p) => p.busy) && !playable.some((p) => p.ready) ? "You're next when their match ends." : "Waiting for someone else to be ready.")
+      : "The match starts when two people are ready.";
+    $("ready").hidden = state !== "live";
+    $("ready").textContent = ready ? "Ready. Click to cancel" : "I'm ready"; $("ready").setAttribute("aria-pressed", String(!!ready));
+    $("people").replaceChildren(...people.map((p) => {
+      const li = document.createElement("li"), who = document.createElement("b"), what = document.createElement("span");
+      who.textContent = p.mine ? `${p.name} (you, elsewhere)` : p.name;
+      what.textContent = p.wrongBuild ? "Needs to reload" : p.busy ? "In a match" : p.hidden ? "Away" : p.ready ? `Ready, ${CHAMPIONS[p.champion].name}` : CHAMPIONS[p.champion].name;
+      li.classList.toggle("ready", p.ready && !p.wrongBuild); li.append(who, what);
+      return li;
+    }));
+  }
+}

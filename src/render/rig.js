@@ -2,11 +2,11 @@
 import * as THREE from "three";
 import { toon, part, COLORS } from "./toon.js";
 
-const ball = new THREE.SphereGeometry(1, 20, 14);
+export const ball = new THREE.SphereGeometry(1, 20, 14);
 const limb = new THREE.CapsuleGeometry(1, 1, 4, 10).translate(0, 0, 0);
 export const SWING_LEAD = 0.08;
 const UP = new THREE.Vector3(0, 1, 0);
-const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+export const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const mix = (a, b, t) => a + (b - a) * t;
 const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -60,7 +60,7 @@ class Rig {
   }
 }
 
-function arm(rig, material, thickness) {
+export function arm(rig, material, thickness) {
   const bones = [0, 1].map(() => { const m = part(limb, material, { scale: [thickness, 0.3, thickness] }); rig.body.add(m); return m; });
   const elbow = new THREE.Vector3(), dir = new THREE.Vector3(), mid = new THREE.Vector3(), bend = new THREE.Vector3();
   const lay = (mesh, a, b) => {
@@ -83,7 +83,49 @@ export function bellGeometry() {
   return new THREE.LatheGeometry(p.reverse().map(([x, y]) => new THREE.Vector2(x, y)), 22); // bottom to top, so it faces outwards
 }
 
-export class KnellRig extends Rig {
+/** Two feet, two hands and something to hold. Subclasses build the body and choose the poses. */
+export class PersonRig extends Rig {
+  build = { foot: 0.3, head: 1.78, shoulder: 0.6, shoulderY: 1.3, hands: 0.42, neck: 0.7, tip: 1.85 };
+  update(f, at, ability, dt, time) {
+    const b = this.build;
+    this.base(f, at, dt, time);
+    if (f.freeze > 0 && !f.dead) dt = 0; // hit-stop: hold the pose
+    const want = this.target(f, ability, time), p = this.pose, k = 1 - Math.exp(-want.rate * dt);
+    if (want.snap) { if (dt) { p.yaw = mix(want.from.yaw, want.yaw, want.k); p.twist = mix(want.from.twist, want.twist, want.k); } }
+    else { p.yaw = mix(p.yaw, turnTo(p.yaw, want.yaw), k); p.twist = mix(p.twist, want.twist, k); }
+    for (const key of ["pitch", "x", "y", "z", "lean", "crouch", "bell"]) p[key] = mix(p[key], want[key], k);
+    if (f.launched || f.fall || f.stun > 0 || f.dead) { p.pitch = mix(p.pitch, -0.2, 1 - Math.exp(-10 * dt)); p.y = mix(p.y, 0.7, 1 - Math.exp(-10 * dt)); }
+
+    // Feet: a walk cycle driven by distance, so they never slide.
+    const speed = Math.hypot(f.vx, f.vz), moving = Math.min(1, speed / 3), grounded = !f.launched && !f.fall && !f.dead;
+    this.walk += speed * dt * 2.1;
+    const c = Math.cos(at.face), s = Math.sin(at.face), ahead = speed > 0.1 ? (f.vx * s + f.vz * c) / speed : 0, aside = speed > 0.1 ? (f.vx * c - f.vz * s) / speed : 0;
+    this.feet.forEach((foot, i) => {
+      const phase = this.walk + i * Math.PI, swing = Math.sin(phase) * 0.36 * moving;
+      foot.position.set((i ? b.foot : -b.foot) + aside * swing, 0.17 + Math.max(0, Math.cos(phase)) * 0.24 * moving, 0.05 + ahead * swing);
+      if (!grounded) foot.position.set(i ? 0.34 : -0.34, 0.75 + (i ? 0.12 : 0), 0.62);
+      if (f.air) foot.position.set(i ? 0.28 : -0.28, 0.4, -0.1);
+    });
+    const bob = Math.abs(Math.sin(this.walk)) * 0.09 * moving - Math.max(0, p.crouch) * 0.6;
+    this.torso.position.y = bob; this.head.position.y = b.head + bob * 1.15;
+    this.torso.rotation.set(p.lean, p.twist, Math.sin(this.walk) * 0.06 * moving);
+    this.head.rotation.set(-p.lean * 0.3 + (f.stun > 0 ? Math.sin(time * 9) * 0.3 : 0), p.twist * 0.25, 0);
+    this.head.position.z = 0.12 + p.lean * 0.7;
+
+    const dir = new THREE.Vector3(Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch));
+    const grip = new THREE.Vector3(p.x, p.y + bob, p.z + p.lean * 0.3);
+    this.weapon.position.copy(grip); this.weapon.quaternion.setFromUnitVectors(UP, dir);
+    this.bell.scale.setScalar(p.bell);
+    this.hands[1].position.copy(grip); this.hands[0].position.copy(grip).addScaledVector(dir, b.hands);
+    const turn = (x) => new THREE.Vector3(x, b.shoulderY + bob, 0.02).applyAxisAngle(UP, p.twist).add(new THREE.Vector3(0, 0, p.lean * 0.5));
+    this.arms[0](turn(-b.shoulder), this.hands[0].position, new THREE.Vector3(-1, -0.7, -0.4));
+    this.arms[1](turn(b.shoulder), this.hands[1].position, new THREE.Vector3(1, -0.7, -0.4));
+    this.root.updateMatrixWorld(true);
+    this.neck.set(0, b.neck, 0).applyMatrix4(this.weapon.matrixWorld); this.tip.set(0, b.tip, 0).applyMatrix4(this.weapon.matrixWorld);
+  }
+}
+
+export class KnellRig extends PersonRig {
   constructor(team) {
     super();
     const coat = this.paint(COLORS.teams[team]), dark = this.paint(COLORS.teamsDark[team]), skin = this.paint(COLORS.skin);
@@ -130,7 +172,7 @@ export class KnellRig extends Rig {
   }
 
   /** Target pose for what the fighter is doing, plus how fast to get there. */
-  #target(f, ability, time) {
+  target(f, ability, time) {
     const idle = { yaw: 2.55, pitch: 0.7 + Math.sin(time * 2.6) * 0.04, x: 0.42, y: 1.02, z: 0.2, twist: 0, lean: 0.03, crouch: Math.sin(time * 2.6) * 0.02, bell: 1, rate: 12 };
     if (!f.act || !ability) return idle;
     const { phase, t } = f.act, side = f.act.flip ? -1 : 1;
@@ -156,43 +198,6 @@ export class KnellRig extends Rig {
     }
     if (phase === "windup") return { ...idle, yaw: 0, pitch: 1.55 + Math.sin(time * 45) * 0.05, x: 0, y: 1.75, z: 0.1, lean: -0.22, crouch: -0.12, bell: 1.15, rate: 22 };
     return { ...idle, yaw: 0, pitch: -0.3, x: 0, y: 1, z: 0.6, lean: 0.45, crouch: 0.35, rate: 40 };
-  }
-
-  update(f, at, ability, dt, time) {
-    this.base(f, at, dt, time);
-    if (f.freeze > 0 && !f.dead) dt = 0; // hit-stop: hold the pose
-    const want = this.#target(f, ability, time), p = this.pose, k = 1 - Math.exp(-want.rate * dt);
-    if (want.snap) { if (dt) { p.yaw = mix(want.from.yaw, want.yaw, want.k); p.twist = mix(want.from.twist, want.twist, want.k); } }
-    else { p.yaw = mix(p.yaw, turnTo(p.yaw, want.yaw), k); p.twist = mix(p.twist, want.twist, k); }
-    for (const key of ["pitch", "x", "y", "z", "lean", "crouch", "bell"]) p[key] = mix(p[key], want[key], k);
-    if (f.launched || f.fall || f.stun > 0 || f.dead) { p.pitch = mix(p.pitch, -0.2, 1 - Math.exp(-10 * dt)); p.y = mix(p.y, 0.7, 1 - Math.exp(-10 * dt)); }
-
-    // Feet: a walk cycle driven by distance, so they never slide.
-    const speed = Math.hypot(f.vx, f.vz), moving = Math.min(1, speed / 3), grounded = !f.launched && !f.fall && !f.dead;
-    this.walk += speed * dt * 2.1;
-    const c = Math.cos(at.face), s = Math.sin(at.face), ahead = speed > 0.1 ? (f.vx * s + f.vz * c) / speed : 0, aside = speed > 0.1 ? (f.vx * c - f.vz * s) / speed : 0;
-    this.feet.forEach((foot, i) => {
-      const phase = this.walk + i * Math.PI, swing = Math.sin(phase) * 0.36 * moving;
-      foot.position.set((i ? 0.3 : -0.3) + aside * swing, 0.17 + Math.max(0, Math.cos(phase)) * 0.24 * moving, 0.05 + ahead * swing);
-      if (!grounded) foot.position.set(i ? 0.34 : -0.34, 0.75 + (i ? 0.12 : 0), 0.62);
-      if (f.air) foot.position.set(i ? 0.28 : -0.28, 0.4, -0.1);
-    });
-    const bob = Math.abs(Math.sin(this.walk)) * 0.09 * moving - Math.max(0, p.crouch) * 0.6;
-    this.torso.position.y = bob; this.head.position.y = 1.78 + bob * 1.15;
-    this.torso.rotation.set(p.lean, p.twist, Math.sin(this.walk) * 0.06 * moving);
-    this.head.rotation.set(-p.lean * 0.3 + (f.stun > 0 ? Math.sin(time * 9) * 0.3 : 0), p.twist * 0.25, 0);
-    this.head.position.z = 0.12 + p.lean * 0.7;
-
-    const dir = new THREE.Vector3(Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch));
-    const grip = new THREE.Vector3(p.x, p.y + bob, p.z + p.lean * 0.3);
-    this.weapon.position.copy(grip); this.weapon.quaternion.setFromUnitVectors(UP, dir);
-    this.bell.scale.setScalar(p.bell);
-    this.hands[1].position.copy(grip); this.hands[0].position.copy(grip).addScaledVector(dir, 0.42);
-    const turn = (x) => new THREE.Vector3(x, 1.3 + bob, 0.02).applyAxisAngle(UP, p.twist).add(new THREE.Vector3(0, 0, p.lean * 0.5));
-    this.arms[0](turn(-0.6), this.hands[0].position, new THREE.Vector3(-1, -0.7, -0.4));
-    this.arms[1](turn(0.6), this.hands[1].position, new THREE.Vector3(1, -0.7, -0.4));
-    this.root.updateMatrixWorld(true);
-    this.neck.set(0, 0.7, 0).applyMatrix4(this.weapon.matrixWorld); this.tip.set(0, 1.85, 0).applyMatrix4(this.weapon.matrixWorld);
   }
 }
 

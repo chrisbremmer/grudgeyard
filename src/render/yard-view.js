@@ -64,7 +64,7 @@ export class YardView {
     for (let k = 0; k < 3; k++) { chalk(0.4, 0.09); c.beginPath(); c.arc(rnd(-0.04, 0.04), rnd(-0.04, 0.04), 2.7, rnd(6), rnd(6) + 4); c.stroke(); }
     chalk(0.55, 0.12);
     for (let z = -7.4; z < 7.4; z += 0.9) if (Math.abs(z) > 2.9) { c.beginPath(); c.moveTo(rnd(-0.03, 0.03), z); c.lineTo(rnd(-0.03, 0.03), z + 0.55); c.stroke(); }
-    this.#bell(c);
+    if (!yard.pits.some((p) => Math.hypot(p.x, p.z) < 1)) this.#bell(c);
     for (const [x, z, n] of [[-10.6, -4.6, 5], [9.4, 5.1, 4], [-4.6, 6.4, 5], [4.2, -6.5, 3]]) {
       chalk(0.6, 0.075);
       for (let i = 0; i < Math.min(n, 4); i++) { c.beginPath(); c.moveTo(x + i * 0.22, z); c.lineTo(x + i * 0.22 + 0.05, z + 0.62); c.stroke(); }

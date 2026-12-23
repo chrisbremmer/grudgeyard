@@ -8,7 +8,7 @@ import { BEHAVIOURS, burst, sentBack, leapHeight } from "../sim/behaviours.js";
 import { strike, strikeBack, gainEnergy, emit, RULES } from "../sim/combat.js";
 import { CHANGES, buildYard, rulesFrom, wallsAfter } from "../sim/changes.js";
 import { brainFor } from "../sim/brains.js";
-import { createMatch, stepMatch, zoneAt, BELL, WINS } from "./rules.js";
+import { createMatch, stepMatch, zoneAt, bellReach, BELL, WINS } from "./rules.js";
 import { Outbox, Inbox } from "../net/stream.js";
 
 const OURS = new Set(["cast", "release", "cancelled", "claim", "land", "hit", "slam", "fall", "climb", "ko", "counter", "reflect", "burn", "wall"]);
@@ -78,7 +78,7 @@ export class Bout {
 
   #runMatch() {
     const { yard } = this.world, fs = this.world.fighters;
-    const inRing = fs.map((f) => !f.dead && !f.fall && !f.launched && Math.hypot(f.x - yard.bell.x, f.z - yard.bell.z) < BELL.radius + 0.3);
+    const inRing = fs.map((f) => !f.dead && !f.fall && !f.launched && Math.hypot(f.x - yard.bell.x, f.z - yard.bell.z) < bellReach(yard));
     let pick = null;
     if (this.m.phase === "pick") {
       if (this.m.chooser === this.me) pick = this.pick;
@@ -244,7 +244,7 @@ export class Bout {
   }
 
   receive(msg, now = this.clock) {
-    if (!msg || typeof msg !== "object" || msg.k !== this.id || !finite(msg.c) || msg.c <= this.latest) return;
+    if (!msg || typeof msg !== "object" || msg.k !== this.id || !finite(msg.c) || msg.c < this.latest) return;
     this.latest = msg.c; this.heardAt = now;
     this.out.confirmed(msg.a);
     this.in.receive(msg, this.clock);
@@ -261,16 +261,18 @@ const newStats = () => ({ damage: 0, slams: 0, walls: 0, drops: 0 });
 /** Rounded, to keep messages small. The random state stays with the host. */
 function tidyMatch(m) {
   const r = (v) => Math.round(v * 100) / 100, b = m.bell;
-  return { r: m.round, f: m.phase, t: r(m.t), s: m.score, x: m.changes, w: m.walls, o: m.options, q: m.chooser, n: m.winner, on: m.changesOn ? 1 : 0, b: [b.up ? 1 : 0, r(b.wait), b.owner, r(b.hold), b.rung, b.by] };
+  // No nulls: the live channel may treat them as "delete this".
+  const seat = (v) => v ?? -1;
+  return { r: m.round, f: m.phase, t: r(m.t), s: m.score, x: m.changes, w: m.walls ?? 0, o: m.options, q: seat(m.chooser), n: seat(m.winner), on: m.changesOn ? 1 : 0, b: [b.up ? 1 : 0, r(b.wait), seat(b.owner), r(b.hold), b.rung, seat(b.by)] };
 }
 function readMatch(x, old) {
-  const seat = (v) => v === null || v === 0 || v === 1;
+  const seat = (v) => v === -1 || v === 0 || v === 1, named = (v) => (v === -1 ? null : v);
   if (!x || !Number.isInteger(x.r) || x.r < old.round || x.r > 200 || !["ready", "fight", "over", "pick", "end"].includes(x.f) || !finite(x.t)) return null;
   const known = (list) => Array.isArray(list) && list.length < 20 && list.every((id) => typeof id === "string" && Object.hasOwn(CHANGES, id));
   if (!known(x.x) || !known(x.o) || !Array.isArray(x.s) || x.s.length !== 2 || !x.s.every((n) => Number.isInteger(n) && n >= 0 && n <= WINS)) return null;
-  if (!(x.w === null || (Array.isArray(x.w) && x.w.length < 60 && x.w.every(finite))) || !seat(x.q) || !seat(x.n)) return null;
+  if (!(x.w === 0 || (Array.isArray(x.w) && x.w.length < 60 && x.w.every(finite))) || !seat(x.q) || !seat(x.n)) return null;
   const b = x.b;
   if (!Array.isArray(b) || b.length !== 6 || !finite(b[1]) || !finite(b[3]) || !Number.isInteger(b[4]) || !seat(b[2]) || !seat(b[5])) return null;
-  return { ...old, round: x.r, phase: x.f, t: x.t, score: x.s, changes: x.x, walls: x.w, options: x.o, chooser: x.q, winner: x.n, changesOn: x.on === 1, bell: { up: b[0] === 1, wait: b[1], owner: b[2], hold: b[3], rung: b[4], by: b[5] } };
+  return { ...old, round: x.r, phase: x.f, t: x.t, score: x.s, changes: x.x, walls: x.w || null, options: x.o, chooser: named(x.q), winner: named(x.n), changesOn: x.on === 1, bell: { up: b[0] === 1, wait: b[1], owner: named(b[2]), hold: b[3], rung: b[4], by: named(b[5]) } };
 }
 export const validChampion = (id) => PLAYABLE.includes(id);

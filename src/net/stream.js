@@ -22,7 +22,7 @@ export function packFighter(clock, roundNo, f) {
 export class Outbox {
   #seq = 0; #events = []; #samples = [];
   event(clock, roundNo, data) {
-    const tidy = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, finite(v) ? round(v, 1000) : v]));
+    const tidy = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, finite(v) ? round(v, 1000) : v]));
     this.#events.push([++this.#seq, Math.round(clock), roundNo, tidy]);
   }
   sample(clock, roundNo, f) {
