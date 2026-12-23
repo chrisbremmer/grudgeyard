@@ -1,6 +1,6 @@
 // What each kind of ability does. Hooks: release (wind-up ends), during (each active tick), finish (active ends).
 import { strike, enemies, byId, damageWall, emit } from "./combat.js";
-import { toGround, wallContact } from "./yard.js";
+import { toGround, wallContact, buildWall } from "./yard.js";
 import { championOf } from "./champions.js";
 
 const towards = (f, o, fallback) => {
@@ -49,11 +49,13 @@ export const BEHAVIOURS = {
   charge: {
     during(w, f, a) {
       f.vx = f.act.dx * a.speed; f.vz = f.act.dz * a.speed;
-      if (f.act.landed) return;
+      if (f.act.landed && !a.through) return;
       for (const o of enemies(w, f)) {
+        if (f.act.struck?.includes(o.id)) continue;
         const to = towards(f, o, f.act);
         if (to.d <= a.reach && to.dx * f.act.dx + to.dz * f.act.dz > 0.3) {
           if (strike(w, o, { by: f.id, ability: a, dx: f.act.dx, dz: f.act.dz }) === "miss") continue;
+          if (a.through && f.act?.phase === "active") { (f.act.struck ??= []).push(o.id); f.act.landed = true; continue; } // straight on past them
           if (f.act) { f.act.landed = true; f.act.phase = "recover"; f.act.t = 0; }
           f.vx = f.vz = 0;
           return;
@@ -81,6 +83,39 @@ export const BEHAVIOURS = {
       if (a.radius) burst(w, f.id, f.team, f.x, f.z, a);
     },
   },
+  /** Several quick hits around you while you keep moving. The last one launches. */
+  flurry: {
+    during(w, f, a) {
+      const beat = Math.min(a.hits, Math.floor(f.act.t / a.active * a.hits) + 1);
+      if (beat <= (f.act.beat ?? 0)) return;
+      f.act.beat = beat;
+      const last = beat === a.hits, { act } = f;
+      emit(w, "slash", { id: f.id, x: f.x, z: f.z, beat, last });
+      burst(w, f.id, f.team, f.x, f.z, last ? { ...a, ...a.last } : a);
+      if (last && f.act === act) act.landed = true;
+    },
+  },
+  raise: {
+    release(w, f, a) {
+      const { dx, dz } = f.act, x = f.x + dx * a.distance, z = f.z + dz * a.distance, h = a.width / 2, n = f.built = (f.built ?? 0) + 1;
+      buildWall(w.yard, `${f.id}-${n}`, x - dz * h, z + dx * h, x + dz * h, z - dx * h, a.lasts);
+      emit(w, "raised", { id: f.id, wall: `${f.id}-${n}`, x, z });
+      // Anyone standing where it comes up goes flying, away from the builder.
+      for (const o of enemies(w, f)) {
+        const along = (o.x - x) * dz - (o.z - z) * dx, off = (o.x - x) * dx + (o.z - z) * dz;
+        if (Math.abs(along) < h + 0.3 && Math.abs(off) < a.radius) strike(w, o, { by: f.id, ability: a, dx, dz, ranged: true });
+      }
+    },
+  },
+  /** Four walls come down around a spot, then everything inside is thrown at them. */
+  box: {
+    release(w, f, a) {
+      const d = Math.min(a.range, Math.hypot(f.act.tx - f.x, f.act.tz - f.z)), to = toGround(w.yard, f.x + f.act.dx * d, f.z + f.act.dz * d, 0.2);
+      const n = f.built = (f.built ?? 0) + 4;
+      w.drops.push({ id: w.nextId++, by: f.id, team: f.team, x: to.x, z: to.z, t: 0, walls: [0, 1, 2, 3].map((i) => `${f.id}-${n - i}`), ability: { ...a, group: `${f.id}:${w.time.toFixed(3)}` } });
+      emit(w, "boxCalled", { id: f.id, x: to.x, z: to.z });
+    },
+  },
   flare: { release(w, f, a) { burst(w, f.id, f.team, f.x, f.z, a); } },
   brace: {}, // handled in combat.js, because it reacts to being hit
   bellDrop: {
@@ -101,6 +136,16 @@ export const BEHAVIOURS = {
       emit(w, "fireLit", { id: f.id, x: f.x, z: f.z });
     },
   },
+  scatter: {
+    release(w, f, a) {
+      const face = Math.atan2(f.act.dx, f.act.dz);
+      for (let i = 0; i < a.count; i++) {
+        const angle = face + (i - (a.count - 1) / 2) * a.spread, dx = Math.sin(angle), dz = Math.cos(angle);
+        w.bricks.push({ id: w.nextId++, from: f.act.id, by: f.id, team: f.team, x: f.x + dx * 0.8, z: f.z + dz * 0.8, dx, dz, speed: a.speed, left: a.range, ability: a });
+      }
+      emit(w, "thrown", { id: f.id, look: a.look, x: f.x, z: f.z });
+    },
+  },
   throw: {
     release(w, f, a) {
       w.bricks.push({ id: w.nextId++, from: f.act.id, by: f.id, team: f.team, x: f.x + f.act.dx * 0.8, z: f.z + f.act.dz * 0.8, dx: f.act.dx, dz: f.act.dz, speed: a.speed, left: a.range, ability: a });
@@ -113,10 +158,14 @@ export function stepDrops(w, dt) {
   w.drops = w.drops.filter((d) => {
     d.t += dt;
     if (d.t < d.ability.fuse) return true;
-    emit(w, d.ability.look === "fire" ? "fireBursts" : "bellLands", { x: d.x, z: d.z, radius: d.ability.radius });
+    if (d.walls) {
+      const r = d.ability.radius, corners = [[-r, -r], [r, -r], [r, r], [-r, r]];
+      corners.forEach(([ax, az], i) => { const [bx, bz] = corners[(i + 1) % 4]; buildWall(w.yard, d.walls[i], d.x + ax, d.z + az, d.x + bx, d.z + bz, d.ability.lasts, 3); });
+    }
+    emit(w, { fire: "fireBursts", box: "boxLands" }[d.ability.look] ?? "bellLands", { x: d.x, z: d.z, radius: d.ability.radius });
     burst(w, d.by, d.team, d.x, d.z, d.ability);
     if (byId(w, d.by)?.remote) return false; // their computer reports the damage to walls
-    for (const wall of w.yard.walls) if (wall.hp > 0 && wallContact(wall, d.x, d.z, d.ability.radius - 0.6)) damageWall(w, wall, d.ability.wallPower, d.x, d.z);
+    if (!d.walls) for (const wall of w.yard.walls) if (wall.hp > 0 && wallContact(wall, d.x, d.z, d.ability.radius - 0.6)) damageWall(w, wall, d.ability.wallPower, d.x, d.z);
     return false;
   });
 }

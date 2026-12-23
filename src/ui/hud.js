@@ -15,6 +15,18 @@ const ICONS = {
   flicker: '<path d="M32 9c1 6 8 9 8 17a9 9 0 0 1-18 0c0-5 3-6 4-10 2 1 3 3 3 5 2-2 4-6 3-12Z"/><path d="M4 18h11M8 27h8M3 36h14"/>',
   flare: '<circle cx="24" cy="24" r="8"/><path d="M24 4v7M24 37v7M4 24h7M37 24h7M10 10l5 5M33 33l5 5M38 10l-5 5M15 33l-5 5"/>',
   wildfire: '<path d="M10 22c1 5 5 6 5 12a6 6 0 0 1-12 0c0-5 5-6 7-12ZM25 13c1 7 7 10 7 18a8 8 0 0 1-16 0c0-8 7-10 9-18ZM39 22c1 5 6 6 6 12a6 6 0 0 1-12 0c0-5 4-6 6-12Z"/><path d="M5 45h38"/>',
+  nip: '<path d="M8 40 34 14M34 14l6-6 1 8-7 5"/><path d="M6 34l8 8"/><path d="M30 34c5-1 9-4 11-9"/>',
+  crossStitch: '<path d="M5 40 41 8M41 8l-3 11M41 8l-11 2"/><path d="m9 12 6 6M15 12l-6 6M33 30l6 6M39 30l-6 6"/>',
+  runThrough: '<path d="M3 24h40M43 24l-10-9M43 24l-10 9"/><circle cx="20" cy="24" r="9"/>',
+  slip: '<path d="M8 14h15M5 24h20M8 34h15"/><path d="m29 12 12 12-12 12"/>',
+  riposte: '<path d="M10 42 38 14M38 42 10 14"/><path d="m34 6 8 0 0 8M6 14V6h8"/><path d="M6 36l6 6M42 36l-6 6"/>',
+  ribbons: '<path d="M24 24c0-7 10-7 10 1s-9 13-17 9S6 17 14 10s23-5 27 6"/><path d="m44 9-3 8-8-3"/>',
+  rubble: '<path d="m10 30 5-7 8 2 1 8-6 5-7-2ZM27 16l6-5 7 4-1 8-8 1ZM32 34l5-4 5 3-1 6-6 1Z"/>',
+  shove: '<path d="M6 40c2-16 12-24 22-24-4 5-3 10 2 12 5 1 9-1 11-4 2 8-1 16-7 16Z"/><path d="M34 8h9M38 14h6"/>',
+  landslide: '<path d="M4 42C6 22 18 10 32 10c-5 7-3 14 4 16 4 1 7 0 9-2 1 10-3 18-9 18Z"/><path d="m14 32 5 4M24 24l4 6"/>',
+  barrow: '<path d="M4 14h6l7 18h20l6-14H12"/><circle cx="26" cy="38" r="5"/>',
+  raise: '<path d="M6 42h36M9 42V26h30v16M9 34h30M24 26v8M16 34v8M32 34v8"/><path d="M24 20V6M17 12l7-7 7 7"/>',
+  boxedIn: '<path d="M8 8h32v32H8Z"/><path d="M8 18h32M8 30h32M24 8v10M24 30v10M16 18v12M32 18v12"/>',
   lastCall: '<path d="M24 15c6 0 7 5 8 11 0 4 4 5 4 8H12c0-3 4-4 4-8 1-6 2-11 8-11Z"/><path d="M14 4v6M24 3v7M34 4v6M8 42h32"/>',
 };
 const SLOTS = ["primary", "secondary", "dash", "guard", "power", "ultimate"];

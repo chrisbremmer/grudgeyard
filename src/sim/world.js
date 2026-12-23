@@ -47,6 +47,7 @@ export function step(w, inputs = {}) {
   separate(w);
   stepBricks(w, DT);
   stepDrops(w, DT);
+  crumble(w, DT);
   burn(w, DT);
   return w.events;
 }
@@ -202,6 +203,18 @@ function stepDead(w, f) {
     launched: false, launchedBy: null, air: false, fall: null, stun: 0, freeze: 0, dead: false, shield: RULES.climbShield,
   });
   emit(w, "spawn", { id: f.id, x: f.x, z: f.z });
+}
+
+/** Built walls don't last. */
+function crumble(w, dt) {
+  if (!w.yard.walls.some((x) => x.built)) return;
+  w.yard.walls = w.yard.walls.filter((x) => {
+    if (!x.built) return true;
+    x.left -= dt;
+    if (x.hp > 0 && x.left > 0) return true;
+    if (x.hp > 0) emit(w, "crumbles", { wall: x.id, x: (x.ax + x.bx) / 2, z: (x.az + x.bz) / 2 });
+    return false;
+  });
 }
 
 /** Living bodies can't overlap. Launched ones pass, so a launch never gets stuck on someone. */

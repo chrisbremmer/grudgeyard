@@ -57,6 +57,10 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 .fighters button b { font: 400 17px/1.1 "Bowlby One", Impact, sans-serif; }
 .fighters button span { font-size: 13px; font-weight: 500; line-height: 1.25; }
 .fighters button[aria-checked="true"] { background: var(--chalk); box-shadow: 0 0 0 3px var(--bronze); }
+#result .fighters { grid-template-columns: repeat(4, 1fr); }
+#result .fighters button { justify-items: center; }
+.solo { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.solo button { padding: 0 8px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
 .field input { width: 158px; min-height: 40px; padding: 0 10px; border: 3px solid var(--ink); border-radius: 8px; background: var(--chalk); color: var(--ink); font: 700 16px Rubik, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
 .check { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 14px; line-height: 1.35; cursor: pointer; }

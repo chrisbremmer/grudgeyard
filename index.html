@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Grudgeyard</title>
-<meta name="claude:search" content="Grudgeyard, a two-player online arena brawler in early development. Pick Knell, a bell-swinging bruiser, or Wick, a lamplighter with a hook, and fight a friend or the computer over five rounds in a red clay yard. Every attack is aimed, walls break, people fall into pits, and the loser of each round changes the yard. Drawn in 3D with ink outlines. Played with keyboard and mouse. Also described as a top-down arena fighter or multiplayer brawler.">
+<meta name="claude:search" content="Grudgeyard, a two-player online arena brawler in early development. Pick one of four fighters (Knell, a bell-swinging bruiser; Wick, a lamplighter with a hook; Snip, a tailor who fences with a shear blade; or Mortar, a bricklayer who builds walls) and fight a friend or the computer over five rounds in a red clay yard. Every attack is aimed, walls break, people fall into pits, and the loser of each round changes the yard. Drawn in 3D with ink outlines. Played with keyboard and mouse. Also described as a top-down arena fighter or multiplayer brawler.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700&display=swap">
@@ -35,16 +35,14 @@
 <p id="lesson" role="status" hidden></p>
 
 <aside id="lobby" aria-label="Start a match">
-  <div class="fighters" role="radiogroup" aria-label="Your fighter">
-    <button type="button" role="radio" data-fighter="knell"><b>Knell</b><span>Gets close, launches people</span></button>
-    <button type="button" role="radio" data-fighter="wick"><b>Wick</b><span>Keeps away, yanks people in</span></button>
-  </div>
+  <div class="fighters" role="radiogroup" aria-label="Your fighter"></div>
   <label class="field" for="name">Your name <input id="name" type="text" maxlength="16" autocomplete="off" spellcheck="false"></label>
   <h2>Play a friend</h2>
   <p id="live" role="status"></p>
   <ul id="people"></ul>
   <button id="ready" type="button" hidden>I'm ready</button>
-  <button id="solo" type="button">Play the computer</button>
+  <div class="solo"><button id="solo" type="button">Play the computer</button>
+    <select id="level" aria-label="How good the computer is"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></div>
   <label class="check"><input id="changes" type="checkbox" checked> The loser changes the yard after each round</label>
 </aside>
 
@@ -63,10 +61,7 @@
   <h2></h2>
   <p id="resultScore"></p>
   <table><tbody></tbody></table>
-  <div class="fighters" role="radiogroup" aria-label="Your fighter for the next match">
-    <button type="button" role="radio" data-fighter="knell"><b>Knell</b></button>
-    <button type="button" role="radio" data-fighter="wick"><b>Wick</b></button>
-  </div>
+  <div class="fighters" data-brief role="radiogroup" aria-label="Your fighter for the next match"></div>
   <div class="row"><button id="again" type="button">Rematch</button><button id="back" type="button">Back to practice</button></div>
   <p id="againNote" role="status"></p>
 </section>

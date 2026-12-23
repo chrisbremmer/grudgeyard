@@ -1,7 +1,7 @@
 // Ties everything together: the practice yard, matches against people or the computer, and the screens around them.
 import { createWorld, step, DT } from "../sim/world.js";
 import { PLAYABLE, championOf } from "../sim/champions.js";
-import { dummyBrain, brainFor } from "../sim/brains.js";
+import { dummyBrain, brainFor, LEVELS } from "../sim/brains.js";
 import { zoneAt } from "../match/rules.js";
 import { Bout } from "../match/bout.js";
 import { Lobby, cleanName } from "../net/lobby.js";
@@ -10,13 +10,12 @@ import { openClaudeRoom } from "../platform/claude.js";
 import { View } from "../render/view.js";
 import { Hud } from "../ui/hud.js";
 import { MatchScreen } from "../ui/match-screen.js";
-import { LobbyPanel } from "../ui/lobby-panel.js";
+import { LobbyPanel, fillChoosers } from "../ui/lobby-panel.js";
 import { Sound } from "../audio/sound.js";
 import { Controls } from "../input/controls.js";
-import { Lessons } from "./lessons.js";
+import { Lessons, LESSONS } from "./lessons.js";
 
 const BUILD = 6;
-const COMPUTER_SKILL = 0.35;
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search), isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
 const store = {
@@ -25,6 +24,7 @@ const store = {
 };
 
 const view = new View($("game")), hud = new Hud(), sound = new Sound(), controls = new Controls($("game")), panel = new LobbyPanel();
+fillChoosers();
 const saved = store.get("fighter", "knell");
 const game = {
   screen: "title", world: null, mode: "stand", walked: 0, lessons: null, frames: [], build: BUILD, view, speed: 1, bout: null, lobby: null, live: "connecting", me: "me",
@@ -32,16 +32,18 @@ const game = {
 };
 globalThis.grudgeyard = game; // handy in the console
 const screen = new MatchScreen({ onPick: (n) => game.bout?.choose(n), sound });
-const other = (fighter) => PLAYABLE.find((id) => id !== fighter);
+const other = (fighter) => { const rest = PLAYABLE.filter((id) => id !== fighter); return rest[Math.floor(Math.random() * rest.length)]; };
+const skill = () => LEVELS[$("level").value].skill;
 
 // ---- practice ----
 
 function newWorld() {
   const title = game.screen === "title", spar = title || game.mode === "spar";
   game.me = "me"; game.bout = null;
+  const star = PLAYABLE[Math.floor(Math.random() * PLAYABLE.length)];
   game.world = createWorld({ seed: Math.floor(Math.random() * 2 ** 31), fighters: [
-    { id: "me", champion: title ? "knell" : game.fighter, team: 0, x: -3.5, z: 0 },
-    { id: "foe", champion: spar ? (title ? "wick" : other(game.fighter)) : "dummy", team: 1, x: 3.5, z: 0 },
+    { id: "me", champion: title ? star : game.fighter, team: 0, x: -3.5, z: 0 },
+    { id: "foe", champion: spar ? other(title ? star : game.fighter) : "dummy", team: 1, x: 3.5, z: 0 },
   ] });
   view.watch = title ? null : "me";
   view.load(game.world);
@@ -57,7 +59,7 @@ function setMode(mode) {
 function practice() {
   game.screen = document.body.dataset.screen = "play"; controls.enabled = true; screen.stop(); $("notice").hidden = true; $("net").hidden = true;
   const key = game.fighter === "knell" ? "lesson" : `lesson.${game.fighter}`, done = store.get(key, 0);
-  game.mode = game.fighter === "knell" && done >= 5 ? "throw" : "stand"; $("opponent").value = game.mode;
+  const throwAt = LESSONS[game.fighter].findIndex((l) => l.start === "throw"); game.mode = throwAt >= 0 && done >= throwAt ? "throw" : "stand"; $("opponent").value = game.mode;
   newWorld();
   game.walked = 0;
   game.lessons = new Lessons($("lesson"), game.fighter, done, { onStart: setMode, onDone: (n) => { store.set(key, n); sound.play("lesson"); } });
@@ -82,7 +84,7 @@ function startMatch(bout) {
 }
 function playComputer() {
   game.lobby?.setReady(false);
-  startMatch(new Bout({ id: "solo", me: 0, players: [{ name: game.name, champion: game.fighter }, { name: "Computer", champion: other(game.fighter) }], changesOn: $("changes").checked, seed: Math.floor(Math.random() * 2 ** 31), bot: COMPUTER_SKILL }));
+  startMatch(new Bout({ id: "solo", me: 0, players: [{ name: game.name, champion: game.fighter }, { name: "Computer", champion: other(game.fighter) }], changesOn: $("changes").checked, seed: Math.floor(Math.random() * 2 ** 31), bot: skill() }));
 }
 function leaveMatch() { if (game.bout?.remote) game.lobby.leave(); practice(); }
 
@@ -135,7 +137,7 @@ function tick() {
     return;
   }
   const w = game.world, [me, foe] = w.fighters, title = game.screen === "title";
-  const theirs = foe.champion === "dummy" ? dummyBrain(w, foe, game.mode) : brainFor(foe)(w, foe, title ? 0.7 : COMPUTER_SKILL);
+  const theirs = foe.champion === "dummy" ? dummyBrain(w, foe, game.mode) : brainFor(foe)(w, foe, title ? 0.7 : skill());
   const events = step(w, { me: title ? brainFor(me)(w, me, 0.7) : aimed(me), foe: theirs });
   react(events);
   if (!title) { game.walked += Math.hypot(me.vx, me.vz) * DT; game.lessons?.update(game, events, "me", DT); }
@@ -143,10 +145,10 @@ function tick() {
 
 // ---- what happened, as pictures and sound ----
 
-const NAMES = { slam: "slam", counter: "counter", bellCalled: "bellCalled", bellLands: "bellLands", fall: "fall", fireLit: "fireLit", fireBursts: "fireBursts", bellRung: "rung" };
-const CASTS = { brace: "brace", ringOut: "windup", smashOut: "windup", yank: "windup", longYank: "windup", wildfire: "windup" };
-const RELEASES = { toll: "swing", ringOut: "charge", smashOut: "charge", heave: "leap", flicker: "flicker", flare: "flare" };
-const THROWS = { ember: "ember", hook: "hook", brick: "throw" };
+const NAMES = { slam: "slam", counter: "counter", bellCalled: "bellCalled", bellLands: "bellLands", fall: "fall", fireLit: "fireLit", fireBursts: "fireBursts", bellRung: "rung", slash: "slash", raised: "raised", crumbles: "crumbles", boxCalled: "boxCalled", boxLands: "boxLands" };
+const CASTS = { brace: "brace", ringOut: "windup", smashOut: "windup", yank: "windup", longYank: "windup", wildfire: "windup", crossStitch: "windup", runThrough: "windup", ribbons: "windup", riposte: "brace", shove: "windup", landslide: "windup", boxedIn: "windup" };
+const RELEASES = { toll: "swing", ringOut: "charge", smashOut: "charge", heave: "leap", flicker: "flicker", flare: "flare", nip: "nip", crossStitch: "dart", runThrough: "dart", slip: "flicker", barrow: "leap" };
+const THROWS = { ember: "ember", hook: "hook", brick: "throw", stone: "stones", wave: "wave" };
 const touched = new Map(); // hits we've shown but their computer hasn't confirmed yet
 
 function react(events) {
@@ -169,7 +171,7 @@ function react(events) {
     else if (e.type === "cast") sound.play(CASTS[e.ability] ?? "", at);
     else if (e.type === "release") sound.play(RELEASES[e.ability] ?? "", at);
     else if (e.type === "thrown") sound.play(THROWS[e.look] ?? "throw", at);
-    else if (e.type === "brickBreaks") sound.play("brick", { ...at, near: e.look === "ember" ? 0.35 : 1 });
+    else if (e.type === "brickBreaks") sound.play("brick", { ...at, near: ["ember", "stone"].includes(e.look) ? 0.35 : 1 });
     else if (e.type === "notReady" && mine && !(game.lastNo > performance.now() - 400)) { game.lastNo = performance.now(); sound.play("no"); }
     else if (NAMES[e.type]) sound.play(NAMES[e.type], at);
   }
@@ -239,6 +241,8 @@ for (const b of document.querySelectorAll("[data-fighter]")) b.addEventListener(
 $("name").value = game.name;
 $("name").addEventListener("input", (e) => { game.name = cleanName(e.target.value) || "Someone"; store.set("name", game.name); if (game.lobby) game.lobby.me.name = game.name; });
 $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("game").focus(); });
+$("level").value = store.get("level", "easy"); if (!LEVELS[$("level").value]) $("level").value = "easy";
+$("level").addEventListener("change", (e) => { store.set("level", e.target.value); $("game").focus(); });
 $("changes").checked = store.get("changes", true);
 $("changes").addEventListener("change", (e) => { store.set("changes", e.target.checked); if (game.lobby) game.lobby.me.changesOn = e.target.checked; $("game").focus(); });
 $("volume").value = store.get("volume", 70);

@@ -33,6 +33,7 @@ export const rulesFrom = (changes) => Object.fromEntries(changes.map((id) => CHA
 /** Wall health after one more change, starting from the walls as they stand now. */
 export function wallsAfter(yard, id) {
   const next = structuredClone(yard);
+  next.walls = next.walls.filter((w) => !w.built);
   CHANGES[id].apply(next);
   return next.walls.map((w) => w.hp);
 }

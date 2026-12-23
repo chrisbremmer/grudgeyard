@@ -1,6 +1,15 @@
 // The panel for choosing a fighter, seeing who's here, and starting a match.
-import { CHAMPIONS } from "../sim/champions.js";
+import { CHAMPIONS, PLAYABLE } from "../sim/champions.js";
 const $ = (id) => document.getElementById(id);
+
+/** Fill every fighter chooser on the page. Ones marked data-brief leave out what each fighter does. */
+export function fillChoosers() {
+  for (const group of document.querySelectorAll(".fighters")) group.replaceChildren(...PLAYABLE.map((id) => {
+    const button = document.createElement("button"), name = document.createElement("b"), job = document.createElement("span");
+    button.type = "button"; button.dataset.fighter = id; button.setAttribute("role", "radio"); name.textContent = CHAMPIONS[id].name; job.textContent = CHAMPIONS[id].job;
+    button.append(name, ...("brief" in group.dataset ? [] : [job])); return button;
+  }));
+}
 
 export class LobbyPanel {
   constructor() { this.drawn = ""; }

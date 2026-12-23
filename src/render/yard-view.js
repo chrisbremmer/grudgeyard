@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { toon, outlineMaterial, COLORS } from "./toon.js";
+import { laidWall } from "./mortar-rig.js";
 
 const SPAN = { x: 27, z: 17 }, PX = 76; // metres covered by the floor texture, pixels per metre
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -10,7 +11,7 @@ const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
 export class YardView {
   /** Pass the last round's view as `before` and its cracks and rubble are still there. */
   constructor(scene, yard, before = null) {
-    this.scene = scene; this.yard = yard; this.scars = [];
+    this.scene = scene; this.yard = yard; this.scars = []; this.laid = new Map(); // walls fighters have built
     this.group = new THREE.Group();
     scene.add(this.group);
     this.#floor(yard);
@@ -178,6 +179,7 @@ export class YardView {
 
   /** A wall took a hit: knock blocks loose, or bring it all down. */
   hitWall(id, broke, dx, dz) {
+    if (typeof id === "string") { const o = this.laid.get(id); if (o) o.shake = 1; return; }
     this.hp[id] = this.yard.walls[id].hp;
     for (const b of this.#wear(id, broke, dx, dz)) this.#throwBlock(b, dx, dz, broke ? 1 : 0.45);
     this.#place();
@@ -200,7 +202,30 @@ export class YardView {
     return this.yard.outline.every(([ax, az], i, all) => { const [bx, bz] = all[(i + 1) % all.length]; return (x - ax) * -(bz - az) + (z - az) * (bx - ax) > 0; });
   }
 
+  /** The ends of any wall, including one that has just gone. */
+  wall(id) { return this.yard.walls.find((w) => w.id === id) ?? this.laid.get(id)?.wall ?? null; }
+
+  #laid(dt) {
+    for (const wall of this.yard.walls) if (wall.built && !this.laid.has(wall.id)) {
+      const mesh = laidWall(Math.hypot(wall.bx - wall.ax, wall.bz - wall.az));
+      mesh.position.set((wall.ax + wall.bx) / 2, 0, (wall.az + wall.bz) / 2); mesh.rotation.y = Math.atan2(-(wall.bz - wall.az), wall.bx - wall.ax);
+      this.group.add(mesh); this.laid.set(wall.id, { wall: { ...wall }, mesh, age: 0, shake: 0 });
+    }
+    for (const [id, o] of this.laid) {
+      const live = this.yard.walls.find((w) => w.id === id);
+      o.age += dt; o.shake = Math.max(0, o.shake - dt * 4);
+      if (!live) { this.group.remove(o.mesh); o.mesh.traverse((m) => m.geometry?.dispose()); this.laid.delete(id); continue; }
+      const worn = live.hp < live.max || live.left < 1.5; // about to go: it trembles
+      for (const m of o.mesh.children) {
+        const k = Math.min(1, Math.max(0, (o.age - m.userData.wait) / 0.13)), over = 1 + Math.sin(k * Math.PI) * 0.25;
+        m.position.y = m.userData.y - (1 - k) * 1.5; m.scale.y = over;
+        m.rotation.z = (worn ? Math.sin(o.age * 41 + m.position.x * 9) * 0.035 : 0) + o.shake * Math.sin(o.age * 60 + m.position.x * 5) * 0.16;
+      }
+    }
+  }
+
   update(dt) {
+    this.#laid(dt);
     let moved = false;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), color = new THREE.Color();
     this.rubble.forEach((r, i) => {

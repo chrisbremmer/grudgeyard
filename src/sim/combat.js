@@ -1,5 +1,5 @@
 // Everything that hurts, launches or breaks something goes through here.
-import { championOf, abilityOf } from "./champions.js";
+import { abilityOf, braceOf } from "./champions.js";
 
 export const RULES = {
   slamSpeed: 7,        // slower than this into a wall is just a bump
@@ -82,7 +82,7 @@ function counter(w, f, attacker, hit) {
 }
 
 export function strikeBack(w, f, attacker, dx, dz) {
-  strike(w, attacker, { by: f.id, ability: { ...championOf(f).abilities.brace, energy: 0 }, dx, dz, unblockable: true });
+  strike(w, attacker, { by: f.id, ability: { ...braceOf(f), energy: 0 }, dx, dz, unblockable: true });
 }
 
 export function damageWall(w, wall, power, x, z) {

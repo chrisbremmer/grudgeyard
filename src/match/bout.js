@@ -3,8 +3,9 @@
 // Who decides what: each side runs its own fighter and decides what hit it. The host also runs the rounds,
 // the bell and the closing line. The other fighter is a "puppet", played back from their messages.
 import { createWorld, step, DT } from "../sim/world.js";
-import { CHAMPIONS, PLAYABLE, championOf } from "../sim/champions.js";
+import { CHAMPIONS, PLAYABLE, championOf, braceOf } from "../sim/champions.js";
 import { BEHAVIOURS, burst, sentBack, leapHeight } from "../sim/behaviours.js";
+import { wallById } from "../sim/yard.js";
 import { strike, strikeBack, gainEnergy, emit, RULES } from "../sim/combat.js";
 import { CHANGES, buildYard, rulesFrom, wallsAfter } from "../sim/changes.js";
 import { brainFor } from "../sim/brains.js";
@@ -85,7 +86,7 @@ export class Bout {
       else if (!this.remote) pick = this.m.t > 1.8 ? this.m.round % 3 : null;
       else if (this.foePick?.[0] === this.m.round) pick = this.foePick[1];
     }
-    const hp = yard.walls.map((x) => x.hp);
+    const hp = yard.walls.filter((x) => !x.built).map((x) => x.hp);
     stepMatch(this.m, DT, { dead: fs.map((f) => f.dead), inRing, pick }, (change) => (change ? wallsAfter(yard, change) : hp));
   }
 
@@ -152,14 +153,14 @@ export class Bout {
     act.t += DT;
     if (act.phase === "windup") { act.t = Math.min(act.t, a.windup); act.dx = Math.sin(f.face); act.dz = Math.cos(f.face); }
     else if (act.phase === "active") {
-      if (a.kind === "charge" && !act.landed) this.#theirCharge(w, f, a);
+      if ((a.kind === "charge" && (a.through || !act.landed)) || a.kind === "flurry") this.#theirActive(w, f, a);
       if (a.kind === "leap") f.y = leapHeight(a, Math.min(1, act.t / a.active));
       if (f.act && act.t >= a.active) { act.phase = "recover"; act.t = 0; }
     } else if (act.t >= a.recover) f.act = null;
   }
-  #theirCharge(w, f, a) {
+  #theirActive(w, f, a) {
     const { act } = f;
-    BEHAVIOURS.charge.during(w, f, a);
+    BEHAVIOURS[a.kind].during(w, f, a);
     if (f.act === null) f.act = act;
   }
 
@@ -190,10 +191,10 @@ export class Bout {
         // Their screen showed a hit. If we haven't ruled it one and it was close, they get it.
         const act = f.act;
         if (!a || !at || !aimed || !act || act.id !== e.ability || act.landed) return;
-        act.landed = true;
+        act.landed = true; (act.struck ??= []).push(me.id);
         const reach = (a.range ?? a.reach) + championOf(me).radius + CLAIM_SLACK;
         if (Math.hypot(me.x - e.x, me.z - e.z) <= reach) strike(w, me, { by: f.id, ability: a, dx: e.dx, dz: e.dz });
-        f.act = act; if (a.kind === "charge") { act.phase = "recover"; act.t = 0; }
+        f.act = act; if (a.kind === "charge" && !a.through) { act.phase = "recover"; act.t = 0; }
         return;
       }
       case "land": if (a && at) { tell({ radius: a.radius }); f.y = 0; if (a.radius) burst(w, f.id, f.team, e.x, e.z, a); } return;
@@ -209,7 +210,7 @@ export class Bout {
         this.#hurt(f, e.damage); tell(); return;
       case "burn": this.#hurt(f, 2); if (at) tell({ damage: 2 }); return;
       case "wall": {
-        const wall = w.yard.walls[e.wall];
+        const wall = wallById(w.yard, e.wall);
         if (!wall || !at || !finite(e.power) || wall.hp <= 0) return;
         wall.hp = Math.max(0, wall.hp - Math.max(1, Math.min(3, e.power)));
         emit(w, "wall", { wall: wall.id, broke: wall.hp === 0, x: e.x, z: e.z }); return;
@@ -221,11 +222,11 @@ export class Bout {
         if (!at) return;
         if (f.act) { f.act.phase = "recover"; f.act.t = 0; }
         tell();
-        if (e.target === me.id && aimed && f.champion === "knell") strikeBack(w, f, me, e.dx, e.dz);
+        if (e.target === me.id && aimed && braceOf(f)) strikeBack(w, f, me, e.dx, e.dz);
         return;
       case "reflect": {
         const thrown = CHAMPIONS[me.champion].abilities[e.ability];
-        if (thrown?.kind !== "throw" || !at || !aimed) return;
+        if (!["throw", "scatter"].includes(thrown?.kind) || !at || !aimed) return;
         const back = sentBack({ dx: -e.dx, dz: -e.dz, speed: thrown.speed, ability: thrown }, f);
         w.bricks.push({ id: w.nextId++, from: e.ability, x: e.x, z: e.z, ...back }); return;
       }

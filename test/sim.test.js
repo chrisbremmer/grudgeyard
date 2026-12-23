@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, step, DT } from "../src/sim/world.js";
-import { knellBrain, dummyBrain } from "../src/sim/brains.js";
+import { think as knellBrain, dummyBrain } from "../src/sim/brains.js";
 import { overVoid } from "../src/sim/yard.js";
 import { CHAMPIONS } from "../src/sim/champions.js";
 import { RULES } from "../src/sim/combat.js";

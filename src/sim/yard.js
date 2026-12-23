@@ -25,6 +25,12 @@ export function createYard(plan = FIRST_YARD) {
   return { outline: plan.outline.map((p) => [...p]), pits: plan.pits.map((p) => ({ ...p })), walls };
 }
 
+/** The arena starts with numbered walls. Fighters can build more, which have text ids and crumble in the end. */
+export const wallById = (yard, id) => yard.walls.find((w) => w.id === id) ?? null;
+export function buildWall(yard, id, ax, az, bx, bz, lasts, hp = 2) {
+  yard.walls.push({ id, ax, az, bx, bz, outer: false, hp, max: hp, built: true, left: lasts });
+}
+
 /** Signed distance to each edge of the (convex) outline, smallest first. Negative means outside. */
 function nearestEdge(yard, x, z) {
   let best = { d: Infinity, nx: 0, nz: 0 };
