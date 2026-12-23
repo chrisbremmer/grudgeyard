@@ -15,7 +15,8 @@ export const emit = (w, type, data) => w.events.push({ type, ...data });
 export const enemies = (w, f) => w.fighters.filter((o) => o.team !== f.team && !o.dead);
 export const byId = (w, id) => w.fighters.find((f) => f.id === id);
 export const bracing = (f) => f.act?.phase === "active" && abilityOf(f)?.kind === "brace";
-export const gainEnergy = (f, n) => { if (f) f.energy = Math.min(100, f.energy + n); };
+/** A remote fighter's own computer keeps its energy and health, so nothing here may change them. */
+export const gainEnergy = (f, n) => { if (f && !f.remote) f.energy = Math.min(100, f.energy + n); };
 
 function hurt(w, f, amount, cause, by) {
   f.hp = Math.max(0, f.hp - amount);
@@ -31,8 +32,12 @@ function hurt(w, f, amount, cause, by) {
 export function strike(w, target, hit) {
   const a = hit.ability, attacker = byId(w, hit.by);
   if (target.dead || target.fall || target.air || target.shield > 0) return "miss";
+  if (a.group && target.lastGroup === a.group) return "miss"; // one cast hits a fighter once
+  if (target.remote) return foresee(w, target, attacker, hit);
+  if (a.group) target.lastGroup = a.group;
   if (!hit.unblockable && bracing(target)) { counter(w, target, attacker, hit); return "braced"; }
 
+  if (a.pull) hit = { ...hit, dx: -hit.dx, dz: -hit.dz };
   if (a.launch) {
     target.kx = hit.dx * a.launch; target.kz = hit.dz * a.launch;
     target.launched = true; target.wallPower = a.wallPower; target.launchedBy = hit.by;
@@ -43,8 +48,23 @@ export function strike(w, target, hit) {
   target.freeze = Math.max(target.freeze, a.freeze);
   if (attacker && !hit.ranged) attacker.freeze = Math.max(attacker.freeze, a.freeze * 0.8);
   gainEnergy(attacker, a.energy);
-  emit(w, "hit", { id: target.id, by: hit.by, kind: a.kind, damage: a.damage, launch: a.launch ?? 0, x: target.x, z: target.z, dx: hit.dx, dz: hit.dz });
+  emit(w, "hit", { id: target.id, by: hit.by, move: a.name, kind: a.kind, damage: a.damage, energy: a.energy, launch: a.launch ?? 0, x: target.x, z: target.z, dx: hit.dx, dz: hit.dz });
   hurt(w, target, a.damage, a.name, hit.by);
+  return "hit";
+}
+
+/**
+ * Our attack touched someone whose own computer decides. Show the contact now, and hold them still for a
+ * moment on heavy hits, so the wait for their answer reads as impact.
+ */
+function foresee(w, target, attacker, hit) {
+  const a = hit.ability;
+  if (bracing(target) && !hit.unblockable) return "hit";
+  target.freeze = Math.max(target.freeze, a.freeze);
+  if (a.launch) target.hold = 0.24;
+  if (attacker && !hit.ranged) attacker.freeze = Math.max(attacker.freeze, a.freeze * 0.8);
+  emit(w, "contact", { id: target.id, by: hit.by, move: a.name, launch: a.launch ?? 0, x: target.x, z: target.z, dx: hit.dx, dz: hit.dz });
+  if (attacker?.act && !hit.ranged && !hit.unblockable) emit(w, "claim", { id: hit.by, ability: attacker.act.id, x: attacker.x, z: attacker.z, dx: hit.dx, dz: hit.dz });
   return "hit";
 }
 
@@ -55,17 +75,21 @@ function counter(w, f, attacker, hit) {
   f.shield = 0.3;
   f.freeze = Math.max(f.freeze, a.freeze);
   gainEnergy(f, a.energy);
-  emit(w, "counter", { id: f.id, x: f.x, z: f.z, ranged: !!hit.ranged });
-  if (hit.ranged || !attacker) return;
-  const dx = attacker.x - f.x, dz = attacker.z - f.z, d = Math.hypot(dx, dz) || 1;
-  if (d <= a.radius) strike(w, attacker, { by: f.id, ability: { ...a, energy: 0 }, dx: dx / d, dz: dz / d, unblockable: true });
+  const dx = attacker ? attacker.x - f.x : 0, dz = attacker ? attacker.z - f.z : 0, d = Math.hypot(dx, dz) || 1;
+  const reaches = attacker && !hit.ranged && d <= a.radius;
+  emit(w, "counter", { id: f.id, x: f.x, z: f.z, ranged: !!hit.ranged, ...(reaches ? { target: attacker.id, dx: dx / d, dz: dz / d } : {}) });
+  if (reaches) strikeBack(w, f, attacker, dx / d, dz / d);
+}
+
+export function strikeBack(w, f, attacker, dx, dz) {
+  strike(w, attacker, { by: f.id, ability: { ...championOf(f).abilities.brace, energy: 0 }, dx, dz, unblockable: true });
 }
 
 export function damageWall(w, wall, power, x, z) {
   if (wall.hp <= 0) return false;
   wall.hp = Math.max(0, wall.hp - power);
   const broke = wall.hp === 0;
-  emit(w, "wall", { wall: wall.id, broke, x, z });
+  emit(w, "wall", { wall: wall.id, broke, power, x, z });
   return broke;
 }
 
@@ -81,7 +105,20 @@ export function slam(w, f, wall, speed, x, z) {
   return broke;
 }
 
+/** Outside the closing line you burn, faster the longer the round drags on. */
+export function burn(w, dt) {
+  if (!w.zone) return;
+  for (const f of w.fighters) {
+    if (f.remote || f.dead || f.fall || inZone(w.zone, f.x, f.z)) continue;
+    f.burnt = (f.burnt ?? 0) + w.zone.damage * dt;
+    if (f.burnt < 2) continue;
+    f.burnt -= 2;
+    emit(w, "burn", { id: f.id, x: f.x, z: f.z, damage: 2 });
+    hurt(w, f, 2, "The closing yard", null);
+  }
+}
+export const inZone = (zone, x, z) => ((x - zone.x) / zone.rx) ** 2 + ((z - zone.z) / zone.rz) ** 2 <= 1;
+
 export function pitDamage(w, f) {
-  gainEnergy(byId(w, f.launchedBy), RULES.pitEnergy);
   hurt(w, f, RULES.pitDamage, "The drop", f.launchedBy);
 }

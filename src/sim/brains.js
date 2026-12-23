@@ -51,3 +51,33 @@ export function knellBrain(w, f, skill = 0.5) {
   else if (d < 3) input.press.push("primary");
   return input;
 }
+
+/** Plays Wick: keep a gap, throw embers, yank people into things. */
+export function wickBrain(w, f, skill = 0.5) {
+  const input = still(f), foe = nearest(w, f), b = f.brain;
+  if (!foe) return input;
+  const dx = foe.x - f.x, dz = foe.z - f.z, d = Math.hypot(dx, dz) || 1;
+  if (!(b.until > w.time)) {
+    b.until = w.time + 0.3 + random(w) * 0.5;
+    b.side = random(w) < 0.5 ? -1 : 1;
+    b.off = (random(w) - 0.5) * (1.1 - skill) * 1.6;
+    b.bold = random(w);
+  }
+  const lead = d / 19 * skill;
+  input.ax = foe.x + foe.vx * lead - dz / d * b.off; input.az = foe.z + foe.vz * lead + dx / d * b.off;
+  const gap = d < 5.5 ? -1 : d > 8 ? 0.8 : 0;
+  // Slide round the middle rather than backing into a corner.
+  input.mx = dx / d * gap - dz / d * b.side * 0.8 - f.x / 16; input.mz = dz / d * gap + dx / d * b.side * 0.8 - f.z / 9;
+  if (foe.fall || foe.shield > 0.2 || f.act) return input;
+  const threat = abilityOf(foe), seen = threat && foe.act.phase === "windup" && foe.act.t > 0.24 - skill * 0.1;
+  if (d < 2.6 && ready(f, "flare") && b.bold < 0.35 + skill * 0.4) input.press.push("guard");
+  else if (((seen && d < 4) || d < 2.2) && ready(f, "flicker") && b.bold > 0.35) { input.ax = f.x - dx * 2 - dz * b.side; input.az = f.z - dz * 2 + dx * b.side; input.press.push("dash"); }
+  else if (bracing(foe)) return input;
+  else if (d < 8 && ready(f, "wildfire")) input.press.push("ultimate");
+  else if (d < 10 && ready(f, "longYank") && b.bold > 0.75) input.press.push("power");
+  else if (d < 8.5 && ready(f, "yank") && b.bold > 0.35) input.press.push("secondary");
+  else if (d < 9.5) input.press.push("primary");
+  return input;
+}
+
+export const brainFor = (f) => ({ knell: knellBrain, wick: wickBrain }[f.champion]);
