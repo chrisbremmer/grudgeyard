@@ -31,17 +31,25 @@ export function buildWall(yard, id, ax, az, bx, bz, lasts, hp = 2) {
   yard.walls.push({ id, ax, az, bx, bz, outer: false, hp, max: hp, built: true, left: lasts });
 }
 
-/** Signed distance to each edge of the (convex) outline, smallest first. Negative means outside. */
+// Computers check thousands of points a second, so these three avoid making objects. An outline never changes once made.
+const edgesOf = new WeakMap();
+function edges(outline) {
+  let list = edgesOf.get(outline);
+  if (!list) edgesOf.set(outline, list = outline.map(([ax, az], i) => {
+    const [bx, bz] = outline[(i + 1) % outline.length], len = Math.hypot(bx - ax, bz - az);
+    return { ax, az, nx: -(bz - az) / len, nz: (bx - ax) / len }; // points inwards for this winding
+  }));
+  return list;
+}
+const nearest = { d: 0, nx: 0, nz: 0 };
+/** Signed distance to the closest edge of the (convex) outline. Negative means outside. The answer is reused by the next call. */
 function nearestEdge(yard, x, z) {
-  let best = { d: Infinity, nx: 0, nz: 0 };
-  yard.outline.forEach(([ax, az], i) => {
-    const [bx, bz] = yard.outline[(i + 1) % yard.outline.length];
-    const len = Math.hypot(bx - ax, bz - az);
-    const nx = -(bz - az) / len, nz = (bx - ax) / len; // points inwards for this winding
-    const d = (x - ax) * nx + (z - az) * nz;
-    if (d < best.d) best = { d, nx, nz };
-  });
-  return best;
+  nearest.d = Infinity; nearest.nx = nearest.nz = 0;
+  for (const e of edges(yard.outline)) {
+    const d = (x - e.ax) * e.nx + (z - e.az) * e.nz;
+    if (d < nearest.d) { nearest.d = d; nearest.nx = e.nx; nearest.nz = e.nz; }
+  }
+  return nearest;
 }
 
 export function overVoid(yard, x, z) {
@@ -69,8 +77,9 @@ export function toGround(yard, x, z, margin) {
 export function wallContact(wall, x, z, radius) {
   const ex = wall.bx - wall.ax, ez = wall.bz - wall.az;
   const t = Math.max(0, Math.min(1, ((x - wall.ax) * ex + (z - wall.az) * ez) / (ex * ex + ez * ez)));
-  const dx = x - (wall.ax + ex * t), dz = z - (wall.az + ez * t), d = Math.hypot(dx, dz);
-  const depth = radius + WALL_HALF - d;
+  const dx = x - (wall.ax + ex * t), dz = z - (wall.az + ez * t), reach = radius + WALL_HALF;
+  if (dx * dx + dz * dz > reach * reach * 1.000001) return null; // clearly apart
+  const d = Math.hypot(dx, dz), depth = reach - d;
   if (depth <= 0) return null;
   if (d > 1e-6) return { depth, nx: dx / d, nz: dz / d, t };
   const len = Math.hypot(ex, ez);

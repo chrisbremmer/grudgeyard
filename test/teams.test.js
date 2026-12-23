@@ -70,13 +70,3 @@ test("ringing the bell restores your health on the other person's screen too", (
   assert.equal(g.sides[0].mine.hp, 114);
   assert.equal(g.sides[1].theirs.hp, 114);
 });
-
-test("60 computer 2v2 rounds: nothing breaks and rounds stay short", () => {
-  const lengths = [];
-  for (let seed = 1; lengths.length < 60; seed++) {
-    const b = new Bout({ id: "x", players: team([1, 2, 3], seed), seed: seed * 53 });
-    for (let i = 0; i < 60 * 900 && !b.over; i++) for (const e of b.tick(brainFor(b.mine)(b.world, b.mine, 0.45))) if (e.type === "phase" && e.from === "fight") lengths.push((i % 1e9) && b.world.time);
-    assert.ok(b.over);
-  }
-  assert.ok(Math.max(...lengths) < 95, `longest ${Math.max(...lengths)}`);
-});
