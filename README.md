@@ -12,7 +12,7 @@ You need Node 22 or later. There is no build step and nothing to install.
 npm start
 ```
 
-Open http://localhost:4173/latency.html in two separate windows, side by side. They connect to each other through a local stand-in for the live network. Add `?delay=80&jitter=20&loss=5` to simulate a worse connection.
+Open http://localhost:4173/tools/side-by-side.html to see two players in one window. They connect to each other through a local stand-in for the live network. Add `?delay=80&jitter=20&loss=5` to simulate a worse connection.
 
 ## Test
 

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grudgeyard latency test</title>
+<meta name="claude:search" content="A live connection test for Grudgeyard, a multiplayer arena brawler. Two or more people open the page, move fighters around a cracked coral arena, and see how fast their connection is: round trip, slowest moments and longest gap. A button copies the results. Also known as a ping test, lag test or netcode test.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="./src/latency/latency.css">
+</head>
+<body>
+<main>
+  <section class="arena" aria-label="Arena">
+    <canvas id="arena" tabindex="0" aria-label="Arena. Move your fighter with W A S D, the arrow keys, or by dragging."></canvas>
+    <h1>Grudgeyard <span>latency test</span></h1>
+    <p id="hint">Move with WASD, arrow keys or by dragging</p>
+  </section>
+  <section class="panel">
+    <div id="result" class="result" data-state="wait" role="status">
+      <h2 id="headline">Connecting</h2>
+      <p id="detail">Finding the other players.</p>
+      <div class="progress" id="progress" hidden><i></i></div>
+    </div>
+    <div id="players"></div>
+    <div class="actions">
+      <button id="copy" type="button" disabled>Copy results</button>
+      <button id="reset" type="button" class="quiet">Start over</button>
+    </div>
+    <p id="copied" role="status"></p>
+    <textarea id="fallback" readonly hidden aria-label="Results to copy by hand"></textarea>
+    <p class="note">Keep this window visible on every computer. Browsers pause hidden pages, so the test pauses too.</p>
+  </section>
+</main>
+<script type="module" src="./src/latency/main.js"></script>
+</body>
+</html>
