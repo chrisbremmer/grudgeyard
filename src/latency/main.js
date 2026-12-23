@@ -4,7 +4,7 @@ import { LatencyProbe } from "../net/latency-probe.js";
 import { worstVerdict } from "../net/stats.js";
 import { ArenaView, colorOf } from "./arena-view.js";
 
-const BUILD = 2;
+const BUILD = 3;
 const RUN_SECONDS = 180;
 const SEND_MS = 1000 / 30;
 // About the size of a busy 3v3 update, so the test carries what the game will.
@@ -43,7 +43,10 @@ const COPY = {
   stop: ["Too slow for this combat", "The network plan needs a rethink before online play gets built."],
 };
 
-function others() { return room ? room.peers().filter((peer) => !peer.sameTab && peer.kind === "viewer") : []; }
+/** A hidden copy of my own page, such as one an app keeps in the background, must not hold up the test. */
+const isBackgroundCopy = (peer) => peer.isMe && !peer.sameTab && peer.presence.h?.[0] === 1;
+
+function others() { return room ? room.peers().filter((peer) => !peer.sameTab && peer.kind === "viewer" && !isBackgroundCopy(peer)) : []; }
 
 function links() {
   return others().map((peer) => ({ peer, summary: probe.summary(peer.peer) })).filter((link) => link.summary);
@@ -82,6 +85,7 @@ function render() {
   $("progress").hidden = !active.length;
   if (!room.connected()) return say("wait", "Connecting", "Finding the other players.");
   if (document.hidden) return say("wait", "Paused", "Every window needs to be visible for the test to run.");
+  if (!active.length && room.peers().some(isBackgroundCopy)) return say("wait", "Waiting for a second window", "Another copy of this page is open, but hidden. Bring it into view, or open the page in a new window. The test starts by itself.");
   if (!active.length) return say("wait", "Waiting for someone to join", "Open this page on another computer. The test starts by itself.");
   const counted = real(active).length ? real(active) : active;
   const seconds = Math.min(...counted.map((link) => link.summary.seconds));
@@ -142,7 +146,8 @@ function start(opened) {
       if (peer.presence === last.get(peer.peer)) continue;
       last.set(peer.peer, peer.presence);
       probe.receive(peer.peer, peer.presence, myPeer);
-      view.remote(peer.peer, peer.presence.p, now);
+      if (isBackgroundCopy(peer)) view.forget(peer.peer);
+      else view.remote(peer.peer, peer.presence.p, now);
     }
   }, () => unavailable());
   setInterval(() => {
