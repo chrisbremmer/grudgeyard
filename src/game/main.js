@@ -4,7 +4,7 @@ import { PLAYABLE, championOf } from "../sim/champions.js";
 import { dummyBrain, brainFor, LEVELS } from "../sim/brains.js";
 import { zoneAt } from "../match/rules.js";
 import { Bout } from "../match/bout.js";
-import { Lobby, cleanName } from "../net/lobby.js";
+import { Lobby, cleanName, fillWithComputers, MODES } from "../net/lobby.js";
 import { LocalRoom } from "../net/local-room.js";
 import { openClaudeRoom } from "../platform/claude.js";
 import { View } from "../render/view.js";
@@ -15,7 +15,7 @@ import { Sound } from "../audio/sound.js";
 import { Controls } from "../input/controls.js";
 import { Lessons, LESSONS } from "./lessons.js";
 
-const BUILD = 6;
+const BUILD = 7;
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search), isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
 const store = {
@@ -45,7 +45,7 @@ function newWorld() {
     { id: "me", champion: title ? star : game.fighter, team: 0, x: -3.5, z: 0 },
     { id: "foe", champion: spar ? other(title ? star : game.fighter) : "dummy", team: 1, x: 3.5, z: 0 },
   ] });
-  view.watch = title ? null : "me";
+  view.watch = title ? null : "me"; view.own = view.watch;
   view.load(game.world);
   if (!title) hud.setChampion(game.fighter);
 }
@@ -77,25 +77,27 @@ function chooseFighter(fighter) {
 function startMatch(bout) {
   game.bout = bout; game.me = `p${bout.me}`; game.world = bout.world;
   game.screen = document.body.dataset.screen = "match"; controls.enabled = true; controls.release(); game.lessons = null; $("lesson").hidden = true;
-  view.watch = game.me; view.load(game.world);
+  view.watch = view.own = game.me; view.load(game.world);
   hud.setChampion(bout.players[bout.me].champion); screen.start(bout); touched.clear();
   $("again").disabled = false; $("again").textContent = "Rematch"; $("againNote").textContent = "";
   $("leave").textContent = "Leave match"; $("game").focus({ preventScroll: true });
 }
 function playComputer() {
   game.lobby?.setReady(false);
-  startMatch(new Bout({ id: "solo", me: 0, players: [{ name: game.name, champion: game.fighter }, { name: "Computer", champion: other(game.fighter) }], changesOn: $("changes").checked, seed: Math.floor(Math.random() * 2 ** 31), bot: skill() }));
+  const seed = Math.floor(Math.random() * 2 ** 31), players = [{ name: game.name, champion: game.fighter, side: 0, bot: null }];
+  if ($("mode").value === "duel") players.push({ name: "Computer", champion: other(game.fighter), side: 1, bot: skill() }); else fillWithComputers(players, seed, skill());
+  startMatch(new Bout({ id: "solo", me: 0, players, changesOn: $("changes").checked, seed }));
 }
 function leaveMatch() { if (game.bout?.remote) game.lobby.leave(); practice(); }
 
 const WHY = {
   left: (n) => `${n} went back to practice`, gone: (n) => `${n} left, so the match is over`, lost: (n) => `The connection to ${n} was lost, so the match is over`,
-  hidden: (n) => `${n} was away too long, so the match is over`, start: (n) => `The match with ${n} didn't start. Trying again`,
+  hidden: (n) => `${n} was away too long, so the match is over`, replaced: () => "Your connection dropped, so a computer took your place", start: (n) => `The match with ${n} didn't start. Trying again`,
 };
-function matchEnded(reason, foe) {
+function matchEnded(reason, name) {
   practice();
   if (reason === "start") game.lobby.ready = true;
-  say(WHY[reason](foe.name), 5);
+  say(WHY[reason](name), 5);
 }
 let noticeLeft = 0;
 function say(text, seconds) { $("notice").textContent = text; $("notice").hidden = false; noticeLeft = seconds; }
@@ -108,8 +110,8 @@ async function connect() {
   clearTimeout(slow);
   if (!room) { game.live = "off"; return; }
   game.live = "live";
-  game.lobby = new Lobby({ room, build: BUILD, onMatch: (bout) => { sound.play("joined"); startMatch(bout); }, onEnd: matchEnded });
-  Object.assign(game.lobby.me, { name: game.name, champion: game.fighter, changesOn: $("changes").checked });
+  game.lobby = new Lobby({ room, build: BUILD, onMatch: (bout) => { sound.play("joined"); startMatch(bout); }, onEnd: matchEnded, onSwap: (name) => say(`${name} left. A computer plays on for them`, 4) });
+  Object.assign(game.lobby.me, { name: game.name, champion: game.fighter, changesOn: $("changes").checked, mode: $("mode").value, skill: skill() });
   game.lobby.setHidden(document.hidden);
   let known = new Set();
   setInterval(() => {
@@ -157,9 +159,9 @@ function react(events) {
   if (game.screen === "title") return;
   for (const e of events) {
     const at = { pan: (e.x ?? 0) / 13, near: 1 }, mine = e.id === game.me, hurt = mine ? "#ff8f7a" : null;
-    if (e.type === "contact") { sound.play(e.launch ? "launch" : "hit", at); touched.set(e.id, [...(touched.get(e.id) ?? []), { at: performance.now(), x: e.x, z: e.z }]); }
+    if (e.type === "contact") { sound.play(e.launch ? "launch" : "hit", at); if (e.by === game.me) touched.set(e.id, [...(touched.get(e.id) ?? []), { at: performance.now(), x: e.x, z: e.z }]); }
     else if (e.type === "hit") {
-      if (e.confirmed && touched.get(e.id)?.shift() !== undefined) { /* already heard */ } else sound.play(e.launch ? "launch" : "hit", at);
+      if (e.confirmed && (e.by !== game.me || touched.get(e.id)?.shift() !== undefined)) { /* already heard */ } else sound.play(e.launch ? "launch" : "hit", at);
       hud.number(e.x, e.z, e.damage, { size: e.launch ? 34 : 25, color: hurt ?? "#fff4e4" });
     }
     else if (e.type === "slam") { sound.play("slam", at); hud.number(e.x, e.z, e.damage, { size: 44, color: hurt ?? "#ffb52e", y: 2.6 }); }
@@ -193,7 +195,11 @@ function frame(now) {
   if (waiting) owed = 0; else owed += dt * game.speed; // speed is for slow-motion checks
   while (owed >= DT) { owed -= DT; view.beforeStep(game.world); tick(); }
   view.aside = game.screen === "play" && innerWidth > 760 ? 2.6 : 0;
-  if (game.bout) view.match?.update(game.bout.m, zoneAt(game.bout.m, game.world.yard.bell), game.bout.me, dt, now / 1000);
+  if (game.bout) { // once you're down, watch your teammate
+    const { mine } = game.bout, ally = mine.dead && mine.respawn < 0.7 && game.world.fighters.find((f) => f.team === 0 && !f.dead);
+    view.watch = ally ? ally.id : game.me;
+  }
+  if (game.bout) view.match?.update(game.bout.m, zoneAt(game.bout.m, game.world.yard.bell), game.bout.side, dt, now / 1000);
   view.draw(game.world, owed / DT, dt * game.speed);
   view.stage.watchSpeed(dt);
   if (game.screen !== "title") {
@@ -202,13 +208,13 @@ function frame(now) {
     if (me.energy >= 100 && !wasFull) sound.play("full");
     wasFull = me.energy >= 100;
     if (game.bout) { screen.update(dt); dodges(); if (game.bout.over) $("leave").textContent = "Back to practice"; }
-    if (waiting) { $("notice").textContent = PAUSED[waiting](game.lobby.foe.name); $("notice").hidden = false; noticeLeft = 0.01; }
+    if (waiting) { $("notice").textContent = PAUSED[waiting](game.lobby.waitingFor); $("notice").hidden = false; noticeLeft = 0.01; }
     else if (noticeLeft > 0 && (noticeLeft -= dt) <= 0) $("notice").hidden = true;
-    if (game.bout?.over && game.bout.remote) $("againNote").textContent = game.bout.again ? `Waiting for ${game.lobby.foe.name}` : game.bout.foeAgain ? `${game.lobby.foe.name} wants a rematch` : "";
+    if (game.bout?.over && game.bout.remote) { const { waiting: slow, asked } = game.lobby.rematchers(); $("againNote").textContent = game.bout.again ? `Waiting for ${slow.join(" and ")}` : asked.length ? `${asked.join(" and ")} ${asked.length > 1 ? "want" : "wants"} a rematch` : ""; }
   }
-  hud.draw(game.world, view, dt, game.screen !== "title");
+  hud.draw(game.world, view, dt, game.screen !== "title", game.bout?.players.length > 2 ? game.bout.players.map((p) => p.name) : null);
   game.frames.push(dt * 1000); if (game.frames.length > 240) game.frames.shift();
-  if ((statsIn -= dt) <= 0) { statsIn = 0.4; stats(); if (game.screen === "play") panel.draw({ state: game.live, people: game.lobby?.people(), ready: game.lobby?.ready, name: game.name, changesOn: $("changes").checked }); }
+  if ((statsIn -= dt) <= 0) { statsIn = 0.4; stats(); if (game.screen === "play") panel.draw({ state: game.live, people: game.lobby?.people(), ready: game.lobby?.ready, mode: $("mode").value, startsIn: game.lobby?.startsIn }); }
 }
 
 function stats() {
@@ -242,7 +248,9 @@ $("name").value = game.name;
 $("name").addEventListener("input", (e) => { game.name = cleanName(e.target.value) || "Someone"; store.set("name", game.name); if (game.lobby) game.lobby.me.name = game.name; });
 $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("game").focus(); });
 $("level").value = store.get("level", "easy"); if (!LEVELS[$("level").value]) $("level").value = "easy";
-$("level").addEventListener("change", (e) => { store.set("level", e.target.value); $("game").focus(); });
+$("level").addEventListener("change", (e) => { store.set("level", e.target.value); if (game.lobby) game.lobby.me.skill = skill(); $("game").focus(); });
+$("mode").value = store.get("mode", "duel"); if (!MODES[$("mode").value]) $("mode").value = "duel";
+$("mode").addEventListener("change", (e) => { store.set("mode", e.target.value); if (game.lobby) { const { ready } = game.lobby; game.lobby.setReady(false); game.lobby.me.mode = e.target.value; game.lobby.setReady(ready); } $("game").focus(); });
 $("changes").checked = store.get("changes", true);
 $("changes").addEventListener("change", (e) => { store.set("changes", e.target.checked); if (game.lobby) game.lobby.me.changesOn = e.target.checked; $("game").focus(); });
 $("volume").value = store.get("volume", 70);

@@ -1,5 +1,5 @@
 // Best of five, as a small serialisable state machine. One computer runs it and the others copy it.
-// Players are numbered 0 and 1.
+// The two sides are numbered 0 and 1. A side is one fighter, or two in 2v2.
 import { CHANGES } from "../sim/changes.js";
 
 export const TIMES = {
@@ -23,7 +23,7 @@ function roll(m) {
 }
 
 /**
- * Advance the match. `seen` has: dead [bool, bool], inRing [bool, bool], and pick (an option number, or null).
+ * Advance the match. `seen` has, for each side: dead (everyone is down) and inRing (someone is), and pick (an option number, or null).
  * `carry(change)` returns the wall health to start the next round with.
  */
 export function stepMatch(m, dt, seen, carry) {

@@ -1,4 +1,5 @@
-// Sends one fighter to the other computer, and plays theirs back smoothly here.
+// Sends the fighters this computer runs to everyone else, and plays theirs back smoothly here.
+// Usually that's one fighter each. The host also sends any the computer is playing.
 //
 // Every message is complete by itself: recent positions, plus every event the other side hasn't confirmed.
 // Messages can be lost, delayed or skipped and nothing goes missing. Theirs is played back slightly in the
@@ -20,41 +21,56 @@ export function packFighter(clock, roundNo, f) {
 }
 
 export class Outbox {
-  #seq = 0; #events = []; #samples = [];
-  event(clock, roundNo, data) {
+  #seq = 0; #events = []; #samples = new Map(); #seen;
+  /** seats: the other computers, which must each confirm every event. */
+  constructor(seats) { this.#seen = new Map(seats.map((seat) => [seat, 0])); }
+  event(clock, roundNo, who, data) {
+    if (!this.#seen.size) return;
     const tidy = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, finite(v) ? round(v, 1000) : v]));
-    this.#events.push([++this.#seq, Math.round(clock), roundNo, tidy]);
+    this.#events.push([++this.#seq, Math.round(clock), roundNo, who, tidy]);
   }
-  sample(clock, roundNo, f) {
-    const last = this.#samples.at(-1);
+  sample(clock, roundNo, who, f) {
+    let list = this.#samples.get(who); if (!list) this.#samples.set(who, list = []);
+    const last = list.at(-1);
     if (last && clock - last[0] < SAMPLE_EVERY && last[1] === roundNo) return;
-    this.#samples.push(packFighter(clock, roundNo, f));
-    if (this.#samples.length > KEEP_SAMPLES) this.#samples.shift();
+    list.push(packFighter(clock, roundNo, f));
+    if (list.length > KEEP_SAMPLES) list.shift();
   }
-  confirmed(seq) { if (finite(seq)) this.#events = this.#events.filter((e) => e[0] > seq); }
+  confirmed(seat, seq) {
+    if (!finite(seq) || !(seq > this.#seen.get(seat))) return;
+    this.#seen.set(seat, seq); this.#trim();
+  }
+  /** Stop waiting for someone who left. */
+  drop(seat) { this.#seen.delete(seat); this.#trim(); }
+  #trim() { const least = Math.min(...this.#seen.values()); this.#events = this.#events.filter((e) => e[0] > least); }
   get waiting() { return this.#events.length; }
   /** Oldest events first: the other side applies them strictly in order. */
   contents() {
-    const e = this.#events.slice(0, MAX_EVENTS);
-    while (e.length > 1 && JSON.stringify(e).length > MAX_BYTES - 900) e.pop();
-    return { s: this.#samples, e };
+    const s = Object.fromEntries(this.#samples), e = this.#events.slice(0, MAX_EVENTS), room = MAX_BYTES - 700 - JSON.stringify(s).length;
+    while (e.length > 1 && JSON.stringify(e).length > room) e.pop();
+    return { s, e };
   }
 }
 
 export class Inbox {
-  #samples = []; #events = []; #ages = []; #newest = -Infinity;
+  #samples = new Map(); #events = []; #ages = []; #newest = -Infinity;
   lastSeq = 0; delay = null;
+  get queued() { return this.#events.length; }
 
-  /** `clock` is ours; sample times are theirs. Their difference is folded into the delay. */
-  receive({ s, e }, clock) {
-    if (Array.isArray(s)) {
+  /** `clock` is ours; sample times are theirs. Their difference is folded into the delay. `runs(who)` says which fighters they may speak for. */
+  receive({ s, e }, clock, runs) {
+    if (s && typeof s === "object" && !Array.isArray(s)) {
       const before = this.#newest;
-      for (const x of s) {
-        if (!Array.isArray(x) || x.length < 9 || !x.every(finite) || x[0] <= this.#newest) continue;
-        if (Math.abs(x[2]) > 60 || Math.abs(x[3]) > 60) continue;
-        this.#samples.push(x); this.#newest = x[0];
+      for (const [key, list] of Object.entries(s)) {
+        const who = Number(key); if (!Array.isArray(list) || !runs(who)) continue;
+        let mine = this.#samples.get(who); if (!mine) this.#samples.set(who, mine = []);
+        for (const x of list) {
+          if (!Array.isArray(x) || x.length < 9 || !x.every(finite) || x[0] <= (mine.at(-1)?.[0] ?? -Infinity)) continue;
+          if (Math.abs(x[2]) > 60 || Math.abs(x[3]) > 60) continue;
+          mine.push(x); this.#newest = Math.max(this.#newest, x[0]);
+        }
+        if (mine.length > 90) mine.splice(0, mine.length - 90);
       }
-      if (this.#samples.length > 90) this.#samples.splice(0, this.#samples.length - 90);
       if (this.#newest > before) {
         // How stale our newest sample was just before this arrived: that is the wait playback has to cover.
         this.#ages.push(clock - (before === -Infinity ? this.#newest - 60 : before));
@@ -62,13 +78,13 @@ export class Inbox {
       }
     }
     if (Array.isArray(e)) for (const x of e) {
-      if (!Array.isArray(x) || !finite(x[0]) || !finite(x[1]) || !finite(x[2]) || typeof x[3]?.type !== "string") continue;
+      if (!Array.isArray(x) || !finite(x[0]) || !finite(x[1]) || !finite(x[2]) || typeof x[4]?.type !== "string") continue;
       if (x[0] !== this.lastSeq + 1) continue;
-      this.lastSeq = x[0]; this.#events.push(x);
+      this.lastSeq = x[0]; if (runs(x[3])) this.#events.push(x);
     }
   }
 
-  /** Move playback on. Returns the events now due and the fighter's state, or null before anything arrived. */
+  /** Move playback on. Returns the events now due, or null before anything arrived. */
   advance(clock, dt, roundNo) {
     if (!this.#ages.length) return null;
     const want = quantile(this.#ages, 0.9) - COAST;
@@ -76,17 +92,17 @@ export class Inbox {
     else this.delay += Math.max(-0.06 * dt, Math.min(0.1 * dt, want - this.delay)); // ease, so it never visibly jumps
     const at = clock - this.delay, due = [];
     while (this.#events.length) {
-      const [, time, r, data] = this.#events[0];
+      const [, time, r, who, data] = this.#events[0];
       if (r > roundNo) break;                 // their next round has begun, ours hasn't
       if (r === roundNo && time > at) break;
       this.#events.shift();
-      if (r === roundNo) due.push(data);
+      if (r === roundNo) due.push({ who, data });
     }
-    return { at, due, state: this.#stateAt(at, roundNo) };
+    return { due, state: (who) => this.#stateAt(who, at, roundNo) };
   }
 
-  #stateAt(at, roundNo) {
-    const mine = this.#samples.filter((s) => s[1] === roundNo);
+  #stateAt(who, at, roundNo) {
+    const mine = (this.#samples.get(who) ?? []).filter((s) => s[1] === roundNo);
     if (!mine.length) return null;
     let i = mine.length - 1;
     while (i > 0 && mine[i][0] > at) i--;

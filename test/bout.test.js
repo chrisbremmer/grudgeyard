@@ -74,10 +74,11 @@ test("blocking on your own screen always counts, whatever the attacker saw", () 
 test("nonsense from the network is ignored", () => {
   const make = () => new Bout({ id: "x", me: 1, host: false, players: [{ champion: "knell" }, { champion: "wick" }] });
   const b = make(), idle = { mx: 0, mz: 0, ax: 0, az: 0, press: [], hold: false, cancel: false };
-  const junk = [null, 5, "hi", {}, { k: "x" }, { k: "x", c: "1" }, { k: "x", c: 1, s: "no", e: 4, m: { r: 1, f: "nope" } }, { k: "x", c: 2, s: [[1, 1, 1e9, 0, 0, 0, 0, 0, 0], [NaN], null], e: [null, [1, 1, 1, null], [1, 0, 1, { type: "release", ability: "constructor", x: 0, z: 0, dx: 1, dz: 0, tx: 0, tz: 0 }]] },
-    { k: "x", c: 3, e: [[2, 0, 1, { type: "hit", damage: -500, x: 0, z: 0 }], [3, 0, 1, { type: "wall", wall: "__proto__", x: 0, z: 0, power: 9 }], [4, 0, 1, { type: "reflect", ability: "toString", x: 0, z: 0, dx: 1, dz: 0 }]] },
-    { k: "x", c: 4, m: { r: 2, f: "ready", t: 0, s: [0, 0], x: ["constructor"], w: null, o: [], q: null, n: null, b: [0, 1, null, 0, 0, null] } }, { k: "other", c: 9 }];
-  for (const j of junk) { b.receive(j, 0); for (let i = 0; i < 20; i++) b.tick(idle); }
+  const junk = [null, 5, "hi", {}, { k: "x" }, { k: "x", c: "1" }, { k: "x", c: 1, s: "no", e: 4, m: { r: 1, f: "nope" } }, { k: "x", c: 2, s: { 0: [[1, 1, 1e9, 0, 0, 0, 0, 0, 0], [NaN], null], 1: [[1, 1, 0, 0, 0, 0, 0, 0, 0]], constructor: 4 }, e: [null, [1, 1, 1, 0, null], [1, 0, 1, 0, { type: "release", ability: "constructor", x: 0, z: 0, dx: 1, dz: 0, tx: 0, tz: 0 }]] },
+    { k: "x", c: 3, e: [[2, 0, 1, 0, { type: "hit", damage: -500, x: 0, z: 0 }], [3, 0, 1, 0, { type: "wall", wall: "__proto__", x: 0, z: 0, power: 9 }], [4, 0, 1, 0, { type: "reflect", ability: "toString", x: 0, z: 0, dx: 1, dz: 0 }]] },
+    { k: "x", c: 4, m: { r: 2, f: "ready", t: 0, s: [0, 0], x: ["constructor"], w: null, o: [], q: null, n: null, b: [0, 1, null, 0, 0, null] } }, { k: "other", c: 9 },
+    { k: "x", c: 10, a: null, h: { 0: [1e9, 5], 1: [0, 0] }, u: ["a", 1, 99, -1], p: [1, 1] }, { k: "x", c: 11, e: [[5, 0, 1, 1, { type: "ko", x: 0, z: 0 }], [6, 0, 1, 0, { type: "claim", ability: "toll", target: "p0", x: 0, z: 0, dx: 1, dz: 0 }]] }];
+  for (const j of junk) { b.receive(j); for (let i = 0; i < 20; i++) b.tick(idle); }
   assert.equal(b.m.round, 1); assert.equal(b.mine.hp, 125); assert.equal(b.theirs.hp, 150);
 });
 

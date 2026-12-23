@@ -37,7 +37,8 @@
 <aside id="lobby" aria-label="Start a match">
   <div class="fighters" role="radiogroup" aria-label="Your fighter"></div>
   <label class="field" for="name">Your name <input id="name" type="text" maxlength="16" autocomplete="off" spellcheck="false"></label>
-  <h2>Play a friend</h2>
+  <h2>Play</h2>
+  <label class="field" for="mode">Match <select id="mode"><option value="duel">1 against 1</option><option value="pairs">2 against 2</option><option value="together">Together against computers</option></select></label>
   <p id="live" role="status"></p>
   <ul id="people"></ul>
   <button id="ready" type="button" hidden>I'm ready</button>
@@ -60,7 +61,8 @@
 <section id="result" hidden>
   <h2></h2>
   <p id="resultScore"></p>
-  <table><tbody></tbody></table>
+  <ul id="awards"></ul>
+  <table><thead></thead><tbody></tbody></table>
   <div class="fighters" data-brief role="radiogroup" aria-label="Your fighter for the next match"></div>
   <div class="row"><button id="again" type="button">Rematch</button><button id="back" type="button">Back to practice</button></div>
   <p id="againNote" role="status"></p>

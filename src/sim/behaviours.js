@@ -36,12 +36,14 @@ function clearOfWalls(yard, p, radius) {
 export const BEHAVIOURS = {
   arc: {
     release(w, f, a) {
+      const { act } = f;
       for (const o of enemies(w, f)) {
-        const to = towards(f, o, f.act);
-        const facing = to.dx * f.act.dx + to.dz * f.act.dz;
+        if (f.act !== act) return; // someone blocked it and threw them back
+        const to = towards(f, o, act);
+        const facing = to.dx * act.dx + to.dz * act.dz;
         const near = to.d < 1.3; // point blank always counts as in front unless they're right behind you
         if (to.d <= a.range + championOf(o).radius && facing >= (near ? -0.2 : Math.cos(a.arc / 2))) {
-          strike(w, o, { by: f.id, ability: a, dx: f.act.dx, dz: f.act.dz });
+          strike(w, o, { by: f.id, ability: a, dx: act.dx, dz: act.dz });
         }
       }
     },
@@ -55,7 +57,7 @@ export const BEHAVIOURS = {
         const to = towards(f, o, f.act);
         if (to.d <= a.reach && to.dx * f.act.dx + to.dz * f.act.dz > 0.3) {
           if (strike(w, o, { by: f.id, ability: a, dx: f.act.dx, dz: f.act.dz }) === "miss") continue;
-          if (a.through && f.act?.phase === "active") { (f.act.struck ??= []).push(o.id); f.act.landed = true; continue; } // straight on past them
+          if (a.through && f.act?.phase === "active") { f.act.landed = true; continue; } // straight on past them
           if (f.act) { f.act.landed = true; f.act.phase = "recover"; f.act.t = 0; }
           f.vx = f.vz = 0;
           return;
@@ -184,8 +186,9 @@ export function stepBricks(w, dt) {
       const result = strike(w, o, { by: b.by, ability: b.ability, dx: b.dx, dz: b.dz, ranged: true });
       if (result === "miss") continue;
       if (result === "braced") {
+        const thrower = byId(w, b.by)?.champion;
         Object.assign(b, sentBack(b, o));
-        emit(w, "reflect", { id: o.id, ability: b.from, x: b.x, z: b.z, dx: b.dx, dz: b.dz });
+        emit(w, "reflect", { id: o.id, thrower, ability: b.from, x: b.x, z: b.z, dx: b.dx, dz: b.dz });
         return true;
       }
       emit(w, "brickBreaks", { look: b.ability.look, x: b.x, z: b.z });

@@ -35,6 +35,13 @@ test("Cross Stitch goes through someone and throws them behind you", () => {
   assert.ok(a.x > 2 && b.x < 0, `${a.x} ${b.x}`);
 });
 
+test("a swing at two people stops when the first one blocks it", () => {
+  const w = createWorld({ fighters: [{ id: "a", champion: "knell", team: 0, x: 0, z: 0 }, { id: "b", champion: "knell", team: 1, x: 1.8, z: -0.5 }, { id: "c", champion: "wick", team: 1, x: 1.8, z: 0.8 }] });
+  step(w, { a: { ...still, press: ["primary"] } });
+  for (let i = 0; i < 30; i++) step(w, { a: still, b: { ...still, ax: 0, press: i === 8 ? ["guard"] : [] } });
+  assert.ok(w.fighters[0].hp < 150); assert.equal(w.fighters[1].hp, 150); assert.equal(w.fighters[2].hp, 125);
+});
+
 test("Ribbons hits five times and only the last one launches", () => {
   const w = scene("snip"), hits = run(w, 110, "ultimate").filter((e) => e.type === "hit");
   assert.equal(hits.length, 5);

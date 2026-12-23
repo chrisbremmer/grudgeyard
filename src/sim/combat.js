@@ -33,6 +33,7 @@ export function strike(w, target, hit) {
   const a = hit.ability, attacker = byId(w, hit.by);
   if (target.dead || target.fall || target.air || target.shield > 0) return "miss";
   if (a.group && target.lastGroup === a.group) return "miss"; // one cast hits a fighter once
+  if (attacker?.act && !hit.ranged && !hit.unblockable) (attacker.act.struck ??= []).push(target.id);
   if (target.remote) return foresee(w, target, attacker, hit);
   if (a.group) target.lastGroup = a.group;
   if (!hit.unblockable && bracing(target)) { counter(w, target, attacker, hit); return "braced"; }
@@ -59,12 +60,12 @@ export function strike(w, target, hit) {
  */
 function foresee(w, target, attacker, hit) {
   const a = hit.ability;
-  if (bracing(target) && !hit.unblockable) return "hit";
+  if (attacker?.remote || (bracing(target) && !hit.unblockable)) return "hit"; // two other computers will settle it
   target.freeze = Math.max(target.freeze, a.freeze);
   if (a.launch) target.hold = 0.24;
   if (attacker && !hit.ranged) attacker.freeze = Math.max(attacker.freeze, a.freeze * 0.8);
   emit(w, "contact", { id: target.id, by: hit.by, move: a.name, launch: a.launch ?? 0, x: target.x, z: target.z, dx: hit.dx, dz: hit.dz });
-  if (attacker?.act && !hit.ranged && !hit.unblockable) emit(w, "claim", { id: hit.by, ability: attacker.act.id, x: attacker.x, z: attacker.z, dx: hit.dx, dz: hit.dz });
+  if (attacker?.act && !hit.ranged && !hit.unblockable) emit(w, "claim", { id: hit.by, target: target.id, ability: attacker.act.id, x: attacker.x, z: attacker.z, dx: hit.dx, dz: hit.dz });
   return "hit";
 }
 

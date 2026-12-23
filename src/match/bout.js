@@ -1,11 +1,12 @@
-// One best-of-five as this computer sees it: against another person, or against the computer.
+// One best-of-five as this computer sees it: 1v1 or 2v2, with any mix of people and computers.
 //
-// Who decides what: each side runs its own fighter and decides what hit it. The host also runs the rounds,
-// the bell and the closing line. The other fighter is a "puppet", played back from their messages.
+// Who decides what: each person's computer runs their fighter and decides what hit it. The host also runs the
+// rounds, the bell, the closing line and every fighter the computer plays. Fighters run elsewhere are
+// "puppets" here, played back from their computer's messages.
 import { createWorld, step, DT } from "../sim/world.js";
 import { CHAMPIONS, PLAYABLE, championOf, braceOf } from "../sim/champions.js";
 import { BEHAVIOURS, burst, sentBack, leapHeight } from "../sim/behaviours.js";
-import { wallById } from "../sim/yard.js";
+import { wallById, toGround } from "../sim/yard.js";
 import { strike, strikeBack, gainEnergy, emit, RULES } from "../sim/combat.js";
 import { CHANGES, buildYard, rulesFrom, wallsAfter } from "../sim/changes.js";
 import { brainFor } from "../sim/brains.js";
@@ -19,55 +20,89 @@ const LEAD = 0.05;        // seconds of movement to add, so a running opponent i
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 
 export class Bout {
-  /** me is 0 or 1. players is [{ name, champion }, ...]. With bot set (0 to 1), the computer plays the other side. */
-  constructor({ id, me = 0, players, host = true, changesOn = true, seed = 1, bot = null }) {
-    Object.assign(this, { id, me, players, host, bot, seed });
-    this.foe = 1 - me; this.clock = 0;
+  /**
+   * players is [{ name, champion, side, bot }, ...]. side is 0 or 1 and defaults to taking turns. bot is how well
+   * the computer plays them (0 to 1), or null for a person. me is our seat. Seat 0 is always the host.
+   * Setting `bot` here makes the computer play everyone but us.
+   */
+  constructor({ id, me = 0, players, host = me === 0, changesOn = true, seed = 1, bot = null }) {
+    this.players = players.map((p, i) => ({ side: i % 2, bot: i === me ? null : bot, ...p }));
+    Object.assign(this, { id, me, host, seed });
+    this.side = this.players[me].side; this.foe = this.players.findIndex((p) => p.side !== this.side); this.clock = 0;
     this.m = createMatch({ id, seed, changesOn });
-    this.out = new Outbox(); this.in = new Inbox();
-    this.stats = [newStats(), newStats()];
-    this.pick = null; this.again = false; this.foeAgain = false; this.lastKo = null; this.rung = 0; this.heardAt = null; this.latest = -Infinity;
+    this.away = new Map(); // the other people's computers: seat to what we've heard from them
+    this.players.forEach((p, i) => { if (i !== me && p.bot === null) this.away.set(i, { inbox: new Inbox(), latest: -Infinity, health: null }); });
+    this.out = new Outbox([...this.away.keys()]);
+    this.stats = players.map(newStats); this.taken = [];
+    this.pick = null; this.picks = null; this.again = false; this.lastKo = null; this.rung = 0;
     this.#startRound();
   }
-  get remote() { return this.bot === null; }
+  get remote() { return this.away.size > 0; }
   get mine() { return this.world.fighters[this.me]; }
   get theirs() { return this.world.fighters[this.foe]; }
   get over() { return this.m.phase === "end"; }
+  get won() { return this.m.score[this.side] > this.m.score[1 - this.side]; }
+  /** Which seat's computer runs this fighter. */
+  #runs(seat, who) { const p = this.players[who]; return !!p && (p.bot === null ? who === seat : seat === 0); }
 
   #startRound() {
-    const m = this.m;
-    this.round = m.round; this.rung = 0; this.lastKo = null; this.pick = null;
+    const m = this.m, yard = buildYard(m.changes, m.walls), turn = [0, 0], size = [0, 1].map((s) => this.players.filter((p) => p.side === s).length);
+    this.round = m.round; this.rung = 0; this.lastKo = null; this.pick = null; this.picks = null;
     this.world = createWorld({
-      seed: this.seed + m.round * 7919, yard: buildYard(m.changes, m.walls), rules: { respawn: false, ...rulesFrom(m.changes) },
-      fighters: this.players.map((p, i) => ({ id: `p${i}`, champion: p.champion, team: i === this.me ? 0 : 1, x: i ? SPAWN : -SPAWN, z: 0 })),
+      seed: this.seed + m.round * 7919, yard, rules: { respawn: false, ...rulesFrom(m.changes) },
+      fighters: this.players.map((p, i) => {
+        const facing = p.side ? 1 : -1, row = size[p.side] > 1 ? (turn[p.side]++ ? 1.6 : -1.6) : 0;
+        return { id: `p${i}`, champion: p.champion, team: p.side === this.side ? 0 : 1, ...toGround(yard, facing * SPAWN, facing * row, 0.8) };
+      }),
     });
-    this.world.fighters.forEach((f, i) => { f.face = i ? -Math.PI / 2 : Math.PI / 2; });
-    this.theirs.remote = this.remote;
-    this.drift = { x: 0, z: 0 };
+    this.world.fighters.forEach((f, i) => { f.face = this.players[i].side ? -Math.PI / 2 : Math.PI / 2; f.remote = !this.#runs(this.me, i); });
+    this.drift = this.players.map(() => ({ x: 0, z: 0 }));
   }
 
-  choose(option) { if (this.m.phase === "pick" && this.m.chooser === this.me) this.pick = option; }
+  /** Someone left a 2v2: the host's computer plays on for them. */
+  standIn(seat, skill) {
+    if (!this.host || !this.away.has(seat)) return;
+    this.players[seat].bot = skill; this.taken.push(seat);
+    const f = this.world.fighters[seat], health = this.away.get(seat).health;
+    f.remote = false; f.hold = 0; if (health?.[seat]) f.energy = Math.max(0, Math.min(100, health[seat][1]));
+    if (f.fall) f.fall.pit = -1;
+    this.away.delete(seat); this.out.drop(seat);
+  }
+  /** The host says the computer has taken over these seats. */
+  #handOver(seats) {
+    for (const seat of seats) if (seat > 0 && seat !== this.me && this.players[seat]?.bot === null) {
+      this.players[seat].bot = 0; this.taken.push(seat); this.away.delete(seat); this.out.drop(seat);
+    }
+    this.replaced = seats.includes(this.me);
+  }
+
+  choose(option) { if (this.m.phase === "pick" && this.m.chooser === this.side) this.pick = option; }
 
   /** One 60th of a second. Returns everything that happened, for drawing and sound. */
   tick(input) {
     this.clock += DT * 1000;
     const before = this.m.phase, w = this.world, fighting = before === "fight", events = [];
+    const report = (e) => {
+      if (!OURS.has(e.type)) return;
+      const who = e.type === "wall" ? this.me : w.fighters.findIndex((f) => f.id === e.id);
+      if (who >= 0 && this.#runs(this.me, who)) this.out.event(this.clock, this.round, who, e);
+    };
     w.zone = zoneAt(this.m, w.yard.bell); w.bellUp = fighting && this.m.bell.up;
-    const own = `p${this.me}`;
     if (this.remote) {
       w.events = [];
-      this.#playback(events);
+      for (const [seat, from] of this.away) this.#playback(seat, from);
+      events.push(...w.events);
       // Their attacks are judged during playback, so what they did to us has to be reported from here too.
-      for (const e of events) if (OURS.has(e.type) && e.id === own) this.out.event(this.clock, this.round, e);
+      for (const e of events) if (e.type !== "wall") report(e);
     }
 
     const quiet = (i) => (fighting ? i : { ...i, press: [], hold: false, cancel: false, ...(before === "over" ? {} : { mx: 0, mz: 0 }) });
     const inputs = { [`p${this.me}`]: quiet(input) };
-    if (!this.remote) inputs[`p${this.foe}`] = quiet(brainFor(this.theirs)(w, this.theirs, this.bot));
+    this.players.forEach((p, i) => { const f = w.fighters[i]; if (p.bot !== null && !f.remote) inputs[f.id] = quiet(brainFor(f)(w, f, p.bot)); });
     const stepped = step(w, inputs);
-    for (const e of stepped) if (this.remote && OURS.has(e.type) && (e.type === "wall" || e.id === own)) this.out.event(this.clock, this.round, e);
+    stepped.forEach(report);
     events.push(...stepped);
-    this.out.sample(this.clock, this.round, this.mine);
+    w.fighters.forEach((f, i) => { if (!f.remote) this.out.sample(this.clock, this.round, i, f); });
     this.#keepScore(events);
 
     if (this.host) this.#runMatch(); else this.m.t += DT;
@@ -78,68 +113,83 @@ export class Bout {
   }
 
   #runMatch() {
-    const { yard } = this.world, fs = this.world.fighters;
-    const inRing = fs.map((f) => !f.dead && !f.fall && !f.launched && Math.hypot(f.x - yard.bell.x, f.z - yard.bell.z) < bellReach(yard));
+    const { yard } = this.world, fs = this.world.fighters, m = this.m, on = (side) => fs.filter((f, i) => this.players[i].side === side);
+    const near = (f) => !f.dead && !f.fall && !f.launched && Math.hypot(f.x - yard.bell.x, f.z - yard.bell.z) < bellReach(yard);
     let pick = null;
-    if (this.m.phase === "pick") {
-      if (this.m.chooser === this.me) pick = this.pick;
-      else if (!this.remote) pick = this.m.t > 1.8 ? this.m.round % 3 : null;
-      else if (this.foePick?.[0] === this.m.round) pick = this.foePick[1];
+    if (m.phase === "pick") {
+      const people = this.players.some((p) => p.side === m.chooser && p.bot === null);
+      if (!people) pick = m.t > 1.8 ? m.round % 3 : null;
+      else if (m.chooser === this.side && this.pick !== null) pick = this.pick;
+      else if (this.picks?.[0] === m.round) pick = this.picks[1];
     }
     const hp = yard.walls.filter((x) => !x.built).map((x) => x.hp);
-    stepMatch(this.m, DT, { dead: fs.map((f) => f.dead), inRing, pick }, (change) => (change ? wallsAfter(yard, change) : hp));
+    stepMatch(m, DT, { dead: [0, 1].map((s) => on(s).every((f) => f.dead)), inRing: [0, 1].map((s) => on(s).some(near)), pick }, (change) => (change ? wallsAfter(yard, change) : hp));
   }
 
-  /** Whoever rang the bell collects on their own computer. */
+  /** Everyone still standing on the side that rang the bell is rewarded, each on their own computer. */
   #bell(events) {
     const b = this.m.bell;
     if (b.rung <= this.rung) return;
     this.rung = b.rung;
-    const f = this.world.fighters[b.by];
-    if (!f) return;
-    if (!f.remote && !f.dead) { f.hp = Math.min(championOf(f).hp, f.hp + BELL.health); gainEnergy(f, BELL.energy); }
-    events.push({ type: "bellRung", id: f.id, x: this.world.yard.bell.x, z: this.world.yard.bell.z });
+    this.world.fighters.forEach((f, i) => {
+      if (this.players[i].side !== b.by || f.dead) return;
+      if (!f.remote) { f.hp = Math.min(championOf(f).hp, f.hp + BELL.health); gainEnergy(f, BELL.energy); }
+      this.stats[i].bells++;
+      events.push({ type: "bellRung", id: f.id, x: this.world.yard.bell.x, z: this.world.yard.bell.z });
+    });
   }
 
   #keepScore(events) {
+    const seat = (id) => this.world.fighters.findIndex((f) => f.id === id);
     for (const e of events) {
-      if (e.type === "ko") this.lastKo = e;
-      const by = e.by === "p0" ? 0 : e.by === "p1" ? 1 : null;
-      if (by === null || e.id === e.by) continue;
-      const s = this.stats[by];
-      if (e.type === "hit" || e.type === "slam") s.damage += e.damage;
+      if (e.type === "ko") { this.lastKo = e; const k = seat(e.by); if (k >= 0 && e.by !== e.id) this.stats[k].knockouts++; }
+      const own = this.stats[seat(e.id)], s = e.by === e.id ? null : this.stats[seat(e.by)];
+      if (own && e.type === "counter") own.blocks++;
+      if (own && e.type === "burn") own.burnt += e.damage;
+      if (own && e.type === "cast" && championOf(this.world.fighters[seat(e.id)]).abilities[e.ability].damage) own.casts++;
+      if (own && e.type === "fall") own.fallen++;
+      if (own && e.type === "slam") own.slammed++;
+      if (!s) continue;
+      if (e.type === "hit" || e.type === "slam") { s.damage += e.damage; if (own) own.taken += e.damage; }
+      if (e.type === "hit") s.hits++;
       if (e.type === "slam") { s.slams++; if (e.broke) s.walls++; }
-      if (e.type === "fall") { s.drops++; s.damage += RULES.pitDamage; }
+      if (e.type === "fall") { s.drops++; s.damage += RULES.pitDamage; if (own) own.taken += RULES.pitDamage; }
     }
   }
 
-  // ---- the other player ----
+  // ---- the other people ----
 
-  #playback(events) {
-    const f = this.theirs, w = this.world, next = this.in.advance(this.clock, DT * 1000, this.round);
-    if (f.freeze > 0) f.freeze -= DT;
-    if (f.hold > 0) f.hold -= DT;
-    if (f.dead) f.respawn -= DT;
-    if (f.fall) f.fall.t += DT;
+  #playback(seat, from) {
+    const w = this.world, next = from.inbox.advance(this.clock, DT * 1000, this.round), theirs = [];
+    w.fighters.forEach((f, i) => {
+      if (!f.remote || !this.#runs(seat, i)) return;
+      theirs.push([f, i]);
+      if (f.freeze > 0) f.freeze -= DT;
+      if (f.hold > 0) f.hold -= DT;
+      if (f.dead) f.respawn -= DT;
+      if (f.fall) f.fall.t += DT;
+    });
     if (!next) return;
-    const { state } = next;
-    if (state) this.#place(f, state);
-    for (const e of next.due) this.#apply(w, f, e);
-    this.#act(w, f);
-    events.push(...w.events);
+    for (const [f, i] of theirs) { const state = next.state(i); if (state) this.#place(f, this.drift[i], state); }
+    for (const { who, data } of next.due) if (w.fighters[who]?.remote) this.#apply(w, w.fighters[who], this.drift[who], data);
+    for (const [f] of theirs) this.#act(w, f);
+    // Health as they last reported it, once nothing that happened before that is still waiting to be shown.
+    if (from.health?.round === this.round && !from.inbox.queued) for (const [f, i] of theirs) {
+      const h = from.health[i]; if (h && !f.dead) { f.hp = Math.max(1, Math.min(championOf(f).hp, h[0])); f.energy = Math.max(0, Math.min(100, h[1])); }
+    }
   }
 
-  #place(f, s) {
+  #place(f, drift, s) {
     const has = (name) => Inbox.has(s.flags, name), before = { x: f.x, z: f.z };
     f.launched = has("launched"); f.air = has("air"); f.shield = has("shield") ? 0.1 : 0; f.stun = has("stun") ? 0.1 : 0;
     f.kx = f.launched ? s.vx : 0; f.kz = f.launched ? s.vz : 0; f.vx = f.launched ? 0 : s.vx; f.vz = f.launched ? 0 : s.vz;
     const lead = f.launched || f.air || f.fall || f.dead ? 0 : LEAD;
     const x = s.x + s.vx * lead, z = s.z + s.vz * lead;
-    if (f.hold > 0 && !f.launched) { this.drift = { x: before.x - x, z: before.z - z }; return; } // held by our hit, waiting for theirs
+    if (f.hold > 0 && !f.launched) { drift.x = before.x - x; drift.z = before.z - z; return; } // held by our hit, waiting for theirs
     f.hold = 0;
     const settle = Math.exp(-14 * DT);
-    this.drift.x *= settle; this.drift.z *= settle;
-    f.x = x + this.drift.x; f.z = z + this.drift.z; f.face = s.face;
+    drift.x *= settle; drift.z *= settle;
+    f.x = x + drift.x; f.z = z + drift.z; f.face = s.face;
     if (!f.act || f.act.phase !== "active" || !f.air) f.y = s.y;
     // Events normally say these first. The flags put things right if anything was missed.
     if (!has("fall") && f.fall && f.fall.t > 1) f.fall = null;
@@ -165,8 +215,8 @@ export class Bout {
   }
 
   /** Something their computer says happened. Unknown or malformed messages are ignored. */
-  #apply(w, f, e) {
-    const me = this.mine, def = championOf(f), a = Object.hasOwn(def.abilities, e.ability ?? "") ? def.abilities[e.ability] : null;
+  #apply(w, f, drift, e) {
+    const by = w.fighters.find((o) => o.id === e.by), def = championOf(f), a = Object.hasOwn(def.abilities, e.ability ?? "") ? def.abilities[e.ability] : null;
     const at = finite(e.x) && finite(e.z) && Math.abs(e.x) < 60 && Math.abs(e.z) < 60;
     const aimed = finite(e.dx) && finite(e.dz) && Math.hypot(e.dx, e.dz) < 1.1;
     const tell = (extra = {}) => emit(w, e.type, { ...e, id: f.id, ...extra });
@@ -181,19 +231,16 @@ export class Bout {
         tell();
         const { act } = f, was = { x: f.x, z: f.z, air: f.air };
         f.x = e.x; f.z = e.z; // judge it from where they really were
-        const hp = me.hp;
         BEHAVIOURS[a.kind].release?.(w, f, a);
         Object.assign(f, was); f.act = act;
-        if (a.kind === "arc" && me.hp < hp) act.landed = true;
         return;
       }
       case "claim": {
         // Their screen showed a hit. If we haven't ruled it one and it was close, they get it.
-        const act = f.act;
-        if (!a || !at || !aimed || !act || act.id !== e.ability || act.landed) return;
-        act.landed = true; (act.struck ??= []).push(me.id);
-        const reach = (a.range ?? a.reach) + championOf(me).radius + CLAIM_SLACK;
-        if (Math.hypot(me.x - e.x, me.z - e.z) <= reach) strike(w, me, { by: f.id, ability: a, dx: e.dx, dz: e.dz });
+        const act = f.act, it = w.fighters.find((o) => o.id === e.target), far = a?.range ?? a?.reach;
+        if (!far || !at || !aimed || !act || act.id !== e.ability || !it || it.remote || it.team === f.team || act.struck?.includes(it.id)) return;
+        act.landed = true;
+        if (Math.hypot(it.x - e.x, it.z - e.z) <= far + championOf(it).radius + CLAIM_SLACK) strike(w, it, { by: f.id, ability: a, dx: e.dx, dz: e.dz });
         f.act = act; if (a.kind === "charge" && !a.through) { act.phase = "recover"; act.t = 0; }
         return;
       }
@@ -202,11 +249,11 @@ export class Bout {
       case "hit":
         if (!at || !finite(e.damage)) return;
         if (e.launch) { f.act = null; f.hold = 0; }
-        if (e.by === me.id && finite(e.energy)) gainEnergy(me, Math.min(30, Math.max(0, e.energy)));
-        this.#hurt(f, e.damage); tell({ confirmed: e.by === me.id }); return;
+        if (finite(e.energy)) gainEnergy(by, Math.min(30, Math.max(0, e.energy)));
+        this.#hurt(f, e.damage); tell({ confirmed: !!by && !by.remote }); return;
       case "slam":
         if (!at || !finite(e.damage) || !finite(e.kx) || !finite(e.kz)) return;
-        if (e.by === me.id) gainEnergy(me, RULES.slamEnergy);
+        gainEnergy(by, RULES.slamEnergy);
         this.#hurt(f, e.damage); tell(); return;
       case "burn": this.#hurt(f, 2); if (at) tell({ damage: 2 }); return;
       case "wall": {
@@ -215,17 +262,19 @@ export class Bout {
         wall.hp = Math.max(0, wall.hp - Math.max(1, Math.min(3, e.power)));
         emit(w, "wall", { wall: wall.id, broke: wall.hp === 0, x: e.x, z: e.z }); return;
       }
-      case "fall": f.fall = { t: 0 }; f.act = null; if (e.by === me.id) gainEnergy(me, RULES.pitEnergy); if (at) tell(); return;
-      case "climb": f.fall = null; this.drift = { x: 0, z: 0 }; this.#hurt(f, RULES.pitDamage); if (at) tell(); return;
+      case "fall": f.fall = { t: 0 }; f.act = null; gainEnergy(by, RULES.pitEnergy); if (at) tell(); return;
+      case "climb": f.fall = null; drift.x = drift.z = 0; this.#hurt(f, RULES.pitDamage); if (at) tell(); return;
       case "ko": f.dead = true; f.act = null; f.hp = 0; f.respawn = RULES.respawn; if (at) tell({ cause: String(e.cause ?? "").slice(0, 40) }); return;
-      case "counter":
+      case "counter": {
         if (!at) return;
+        const it = w.fighters.find((o) => o.id === e.target);
         if (f.act) { f.act.phase = "recover"; f.act.t = 0; }
         tell();
-        if (e.target === me.id && aimed && braceOf(f)) strikeBack(w, f, me, e.dx, e.dz);
+        if (it && !it.remote && it.team !== f.team && aimed && braceOf(f)) strikeBack(w, f, it, e.dx, e.dz);
         return;
+      }
       case "reflect": {
-        const thrown = CHAMPIONS[me.champion].abilities[e.ability];
+        const from = Object.hasOwn(CHAMPIONS, e.thrower ?? "") ? CHAMPIONS[e.thrower].abilities : {}, thrown = Object.hasOwn(from, e.ability ?? "") ? from[e.ability] : null;
         if (!["throw", "scatter"].includes(thrown?.kind) || !at || !aimed) return;
         const back = sentBack({ dx: -e.dx, dz: -e.dz, speed: thrown.speed, ability: thrown }, f);
         w.bricks.push({ id: w.nextId++, from: e.ability, x: e.x, z: e.z, ...back }); return;
@@ -237,27 +286,30 @@ export class Bout {
   // ---- messages ----
 
   message() {
-    const f = this.mine;
+    const h = {}; this.world.fighters.forEach((f, i) => { if (!f.remote) h[i] = [Math.round(f.hp), Math.round(f.energy)]; });
     return {
-      k: this.id, c: Math.round(this.clock), ...this.out.contents(), h: [Math.round(f.hp), Math.round(f.energy)], a: this.in.lastSeq,
-      ...(this.host ? { m: tidyMatch(this.m) } : {}), ...(this.pick !== null ? { p: [this.m.round, this.pick] } : {}), ...(this.again ? { y: 1 } : {}),
+      k: this.id, c: Math.round(this.clock), r: this.round, ...this.out.contents(), h, a: Object.fromEntries([...this.away].map(([seat, x]) => [seat, x.inbox.lastSeq])),
+      ...(this.host ? { m: tidyMatch(this.m), ...(this.taken.length ? { u: this.taken } : {}) } : {}), ...(this.pick !== null ? { p: [this.m.round, this.pick] } : {}), ...(this.again ? { y: 1 } : {}),
     };
   }
 
-  receive(msg, now = this.clock) {
-    if (!msg || typeof msg !== "object" || msg.k !== this.id || !finite(msg.c) || msg.c < this.latest) return;
-    this.latest = msg.c; this.heardAt = now;
-    this.out.confirmed(msg.a);
-    this.in.receive(msg, this.clock);
-    if (msg.y === 1) this.foeAgain = true;
-    if (Array.isArray(msg.p) && msg.p.every(Number.isInteger)) this.foePick = msg.p;
-    // Health as they last reported it, once no hit is still on its way to us.
-    if (Array.isArray(msg.h) && msg.h.every(finite)) this.reported = msg.h;
-    if (!this.host) { const m = readMatch(msg.m, this.m); if (m) this.m = m; }
+  /** A message from the person in this seat. */
+  receive(msg, seat = [...this.away.keys()][0]) {
+    const from = this.away.get(seat);
+    if (!from || !msg || typeof msg !== "object" || msg.k !== this.id || !finite(msg.c) || msg.c < from.latest) return;
+    from.latest = msg.c;
+    this.out.confirmed(seat, msg.a?.[this.me]);
+    from.inbox.receive(msg, this.clock, (who) => this.#runs(seat, who));
+    if (Array.isArray(msg.p) && msg.p.every(Number.isInteger) && this.players[seat].side === this.m.chooser) this.picks = msg.p;
+    if (msg.h && typeof msg.h === "object") from.health = { round: msg.r, ...Object.fromEntries(Object.entries(msg.h).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(finite))) };
+    if (seat === 0) {
+      if (Array.isArray(msg.u) && msg.u.length < 4) this.#handOver(msg.u);
+      const m = readMatch(msg.m, this.m); if (m) this.m = m;
+    }
   }
 }
 
-const newStats = () => ({ damage: 0, slams: 0, walls: 0, drops: 0 });
+const newStats = () => ({ damage: 0, taken: 0, hits: 0, casts: 0, slams: 0, walls: 0, drops: 0, fallen: 0, blocks: 0, bells: 0, burnt: 0, knockouts: 0, slammed: 0 });
 
 /** Rounded, to keep messages small. The random state stays with the host. */
 function tidyMatch(m) {

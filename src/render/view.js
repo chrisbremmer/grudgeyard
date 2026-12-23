@@ -20,6 +20,9 @@ export class View {
     this.effects = new Effects(this.stage.scene);
     this.actors = new Map(); this.bricks = new Map(); this.drops = new Map();
     this.time = 0; this.watch = null; // id of the fighter the camera follows
+    this.own = null;   // id of your fighter, which gets a ring underfoot
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.86, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COLORS.chalk, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.stage.scene.add(this.ring);
     this.aside = 0; // shifts the picture left, to make room for a panel
   }
 
@@ -151,10 +154,12 @@ export class View {
     }
     for (const [id, a] of this.actors) if (!world.fighters.some((f) => f.id === id)) { this.#remove(a); this.actors.delete(id); }
     if (this.watch === null) { const n = world.fighters.length || 1; for (const a of this.actors.values()) { sx += a.at.x / n; sz += a.at.z / n; } }
+    const own = world.fighters.find((f) => f.id === this.own), under = own && this.actors.get(own.id).at;
+    this.ring.visible = !!own && !own.dead && !own.fall && under.y < 0.5; if (under) this.ring.position.set(under.x, 0.055, under.z);
     this.#thrown(world); this.#falling(world);
     this.yard.update(dt);
     // Keep the nearest opponent in frame, so you always see where your launch ends up.
-    const foe = this.watch !== null && world.fighters.filter((f) => f.id !== this.watch && !f.dead).map((f) => this.actors.get(f.id).at).sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz))[0];
+    const watched = world.fighters.find((f) => f.id === this.watch), foe = watched && world.fighters.filter((f) => f.team !== watched.team && !f.dead).map((f) => this.actors.get(f.id).at).sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz))[0];
     if (foe) { sx = sx * 0.62 + foe.x * 0.38; sz = sz * 0.68 + foe.z * 0.32; }
     // Lead slightly towards the middle, so the yard stays framed near its edges.
     this.stage.follow(Math.max(-5.5, Math.min(5.5, sx * 0.7)) + this.aside, Math.max(-2.8, Math.min(3.2, sz * 0.6)) + (this.watch === null ? 4.2 : 1.2), dt);

@@ -62,6 +62,7 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 .solo { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .solo button { padding: 0 8px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+.field select { flex: 1; font-size: 15px; }
 .field input { width: 158px; min-height: 40px; padding: 0 10px; border: 3px solid var(--ink); border-radius: 8px; background: var(--chalk); color: var(--ink); font: 700 16px Rubik, system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
 .check { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 14px; line-height: 1.35; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--bronze); }
@@ -98,10 +99,16 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #cards button:disabled { background: #a8877f; cursor: default; }
 #cards button.chosen { background: var(--bronze); }
 #pick p, #result p { margin: 0; color: var(--soft); }
-#result { width: min(480px, 94vw); }
-#result table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-#result td { padding: 6px 4px; border-top: 2px solid var(--line); }
-#result td:first-child { width: 28%; text-align: left; font-weight: 700; } #result td:last-child { width: 28%; text-align: right; font-weight: 700; } #result td:nth-child(2) { color: var(--soft); }
+#result { width: min(620px, 94vw); max-height: 94vh; overflow: auto; transform: translate(-50%, -50%); }
+#result table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+#result th { padding: 2px 4px; color: var(--soft); font-size: 13px; font-weight: 500; text-align: right; }
+#result td { padding: 6px 4px; border-top: 2px solid var(--line); font-weight: 700; text-align: right; }
+#result td:first-child { text-align: left; }
+#result .ours td:first-child { color: #8ff0e4; } #result .theirs td:first-child { color: #d5c6ff; }
+#awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+#awards li { display: grid; align-content: start; gap: 2px; padding: 10px; border-radius: 9px; background: var(--chalk); color: var(--ink); }
+#awards b { font: 400 16px/1.15 "Bowlby One", Impact, sans-serif; } #awards span { font-weight: 700; } #awards small { font-size: 13px; line-height: 1.25; }
+#awards:empty { display: none; }
 #result .fighters { width: 100%; }
 .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 #notice { position: absolute; left: 50%; top: 40vh; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 14px 24px; border: 3px solid var(--ink); border-radius: 10px; background: var(--chalk); color: var(--ink); font-size: 19px; font-weight: 700; text-align: center; }

@@ -4,7 +4,7 @@ import { Lobby, cleanName } from "../src/net/lobby.js";
 import { brainFor } from "../src/sim/brains.js";
 
 /** A pretend live channel in fast-forward: 15 deliveries a second, 45 ms each way. */
-function world(ids) {
+function world(ids, mode = "duel") {
   let now = 0;
   const state = new Map(), rooms = new Map(), flying = [];
   for (const id of ids) state.set(id, { peer: id, kind: "viewer", isMe: false, guest: false, presence: Object.freeze({}) });
@@ -25,9 +25,9 @@ function world(ids) {
       lose(from) { const p = seen.get(from); seen.delete(from); handler?.({ peers: view(), left: [p] }); },
     };
     rooms.set(id, room);
-    const me = { id, room, bout: null, ends: [], matches: 0, frozen: false, close() { gone = me.closed = true; me.frozen = true; for (const [other, r] of rooms) if (other !== id) r.lose(id); } };
-    me.lobby = new Lobby({ room, build: 6, now: () => now, random: () => 0.37, onMatch: (b) => { me.bout = b; me.matches++; }, onEnd: (why) => { me.bout = null; me.ends.push(why); } });
-    me.lobby.me = { name: id, champion: "knell", changesOn: true };
+    const me = { id, room, bout: null, ends: [], swaps: [], matches: 0, frozen: false, close() { gone = me.closed = true; me.frozen = true; for (const [other, r] of rooms) if (other !== id) r.lose(id); } };
+    me.lobby = new Lobby({ room, build: 6, now: () => now, random: () => 0.37, onMatch: (b) => { me.bout = b; me.matches++; }, onEnd: (why) => { me.bout = null; me.ends.push(why); }, onSwap: (name) => me.swaps.push(name) });
+    me.lobby.me = { name: id, champion: "knell", changesOn: true, mode, skill: 0.35 };
     return me;
   });
   let nextSend = 0, cut = false;
@@ -38,7 +38,7 @@ function world(ids) {
         now += 1000 / 60;
         for (const p of people) {
           if (p.frozen) continue;
-          if (p.bout && !p.lobby.waiting) { const f = p.bout.mine; if (p.bout.m.phase === "pick" && p.bout.m.t > 1) p.bout.choose(0); p.bout.tick(brainFor(f)(p.bout.world, f, 0.6)); }
+          if (p.bout && !p.lobby.waiting) { const f = p.bout.mine; if (p.bout.m.phase === "pick" && p.bout.m.t > 1) p.bout.choose(0); if (p.bout) p.bout.tick(brainFor(f)(p.bout.world, f, 0.6)); }
           if (Math.round(now * 0.06) % 2 === 0) p.lobby.update();
         }
         if (now > nextSend) { nextSend = now + 67; for (const p of people) { const text = p.room.offered; if (text && !cut) flying.push([now + 45, p.id, text]); } }
@@ -120,6 +120,58 @@ test("leaving from the end screen tells the other person", () => {
   const w = world(["a", "b"]), [a, b] = w.people; for (const p of w.people) p.lobby.setReady(true);
   w.run(500, () => a.bout?.over && b.bout?.over); a.lobby.leave(); w.run(1);
   assert.deepEqual(b.ends, ["left"]);
+});
+
+test("four people in 2v2 share one match, finish it and rematch", () => {
+  const w = world(["d", "b", "a", "c"], "pairs"); w.run(0.5);
+  for (const p of w.people) p.lobby.setReady(true);
+  assert.ok(w.run(4, () => w.people.every((p) => p.bout)), "starts without waiting once four are ready"); w.run(1);
+  assert.equal(new Set(w.people.map((p) => p.bout.id)).size, 1); assert.equal(w.people.filter((p) => p.bout.host).length, 1);
+  const { players } = w.people[0].bout; assert.equal(players.filter((p) => p.side === 0).length, 2); assert.ok(players.every((p) => p.bot === null));
+  for (const p of w.people) assert.equal(p.bout.players[p.bout.me].name, p.id);
+  assert.ok(w.run(600, () => w.people.every((p) => p.bout?.over)));
+  for (const p of w.people) assert.deepEqual(p.bout.m.score, w.people[0].bout.m.score);
+  for (const p of w.people) p.lobby.again();
+  assert.ok(w.run(4, () => w.people.every((p) => p.matches === 2))); w.run(3);
+  assert.ok(w.people.every((p) => p.lobby.waiting === null && p.bout.id === w.people[0].bout.id)); assert.deepEqual(w.people.flatMap((p) => p.ends), []);
+});
+
+test("two or three people in 2v2 wait a moment, then computers fill in", () => {
+  for (const ids of [["a", "b"], ["a", "b", "c"]]) {
+    const w = world(ids, "pairs"); for (const p of w.people) p.lobby.setReady(true);
+    w.run(ids.length === 2 ? 3 : 3); assert.ok(w.people.every((p) => !p.bout)); assert.ok(w.people[0].lobby.startsIn > 0);
+    assert.ok(w.run(5, () => w.people.every((p) => p.bout))); w.run(2);
+    const { players } = w.people[0].bout; assert.equal(players.length, 4); assert.equal(players.filter((p) => p.bot !== null).length, 4 - ids.length);
+    assert.notEqual(players[0].side, players[1].side && players[2].side ? 0 : 1);
+  }
+});
+
+test("playing together puts both people on one side against two computers", () => {
+  const w = world(["a", "b"], "together"); for (const p of w.people) p.lobby.setReady(true);
+  assert.ok(w.run(3, () => w.people.every((p) => p.bout))); w.run(1);
+  for (const p of w.people) assert.equal(p.bout.side, 0);
+  assert.ok(w.run(600, () => w.people.every((p) => p.bout?.over))); assert.deepEqual(...w.people.map((p) => p.bout.m.score));
+});
+
+test("people wanting different kinds of match aren't put together", () => {
+  const w = world(["a", "b"]); w.people[1].lobby.me.mode = "together";
+  for (const p of w.people) p.lobby.setReady(true); w.run(8); assert.ok(w.people.every((p) => !p.bout));
+});
+
+test("a guest leaving a 2v2 is replaced by a computer, and the host leaving ends it", () => {
+  const w = world(["a", "b", "c", "d"], "pairs"), [a, b, c, d] = w.people; for (const p of w.people) p.lobby.setReady(true);
+  assert.ok(w.run(6, () => w.people.every((p) => p.bout))); w.run(5);
+  b.close(); w.run(7);
+  assert.deepEqual([a, c, d].map((p) => p.swaps), [["b"], ["b"], ["b"]]); assert.ok([a, c, d].every((p) => p.lobby.waiting === null && p.bout));
+  c.lobby.leave(); w.run(2); assert.deepEqual([a, d].map((p) => p.swaps), [["b", "c"], ["b", "c"]]);
+  a.close(); w.run(7); assert.deepEqual(d.ends, ["gone"]);
+});
+
+test("a malformed invitation is ignored", () => {
+  const w = world(["a", "b"]), [a, b] = w.people; b.lobby.setReady(true); w.run(0.3);
+  for (const i of [1, {}, { id: "x", seed: 1, p: "no" }, { id: "x", seed: 1, p: [["a", "A", "knell", 0, -1], ["b", "B", "constructor", 1, -1]] }, { id: "x", seed: 1, p: [["a", 1, "knell", 1, -1], ["b", null, "knell", 1, -1]] }, { id: "x", seed: 1, p: [null, null] }]) {
+    b.room.take("a", JSON.stringify({ b: 6, s: 1, w: "duel", i })); w.run(0.1); assert.equal(b.bout, null);
+  }
 });
 
 test("names are trimmed and stripped of control characters", () => {
