@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grudgeyard</title>
+<meta name="claude:search" content="Grudgeyard, an arena brawler in early development. Play Knell, a bell-swinging bruiser, against a practice dummy or a computer opponent in a red clay yard. Every attack is aimed, and you can slam opponents through breakable stone walls and into pits. Drawn in 3D with ink outlines. Played with keyboard and mouse. Also described as a top-down arena fighter or brawler prototype.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700&display=swap">
+<link rel="stylesheet" href="./src/ui/game.css">
+</head>
+<body data-screen="title">
+<canvas id="game" tabindex="0" aria-label="The yard. Move with W A S D and aim with the mouse."></canvas>
+<canvas id="marks" aria-hidden="true"></canvas>
+
+<header>
+  <p id="wordmark">Grudgeyard</p>
+  <div class="tools">
+    <label for="opponent">Opponent</label>
+    <select id="opponent">
+      <option value="stand">Dummy, standing</option>
+      <option value="stroll">Dummy, moving</option>
+      <option value="throw">Dummy, fighting back</option>
+      <option value="spar">Knell, computer</option>
+    </select>
+    <button id="rebuild" type="button">Rebuild yard</button>
+    <label for="volume">Sound</label>
+    <input id="volume" type="range" min="0" max="100" step="5" value="70">
+  </div>
+</header>
+
+<p id="lesson" role="status" hidden></p>
+
+<footer aria-label="Knell's abilities">
+  <div class="vitals">
+    <div class="bar health"><i id="lag"></i><i id="health"></i><b id="healthText"></b></div>
+    <div class="bar energy"><i id="energy"></i></div>
+  </div>
+  <ol id="abilities"></ol>
+</footer>
+
+<main id="title">
+  <h1>Grudgeyard</h1>
+  <p id="loading">Building the yard</p>
+  <button id="enter" type="button" hidden>Enter the yard</button>
+  <p id="touch" hidden>You'll need a keyboard and a mouse or trackpad to play. Open this on a computer.</p>
+</main>
+<pre id="stats" hidden></pre>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+  import("./src/game/main.js").catch((error) => {
+    console.error(error);
+    document.getElementById("loading").textContent = "The yard couldn't be built. Reload the page to try again.";
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+// Turns the simulation's state and events into pictures. Reads the world, never changes it.
+import * as THREE from "three";
+import { Stage } from "./stage.js";
+import { YardView } from "./yard-view.js";
+import { KnellRig, DummyRig, bellGeometry, SWING_LEAD } from "./rig.js";
+import { Effects, Trail, Warning } from "./effects.js";
+import { abilityOf, championOf } from "../sim/champions.js";
+import { part, toon, COLORS } from "./toon.js";
+
+export class View {
+  constructor(canvas) {
+    this.stage = new Stage(canvas);
+    this.effects = new Effects(this.stage.scene);
+    this.actors = new Map(); this.bricks = new Map(); this.drops = new Map();
+    this.time = 0; this.watch = null; // id of the fighter the camera follows
+  }
+
+  load(world) {
+    this.yard?.dispose();
+    this.yard = new YardView(this.stage.scene, world.yard);
+    for (const a of this.actors.values()) this.#remove(a);
+    this.actors.clear();
+  }
+  #remove(a) { this.stage.scene.remove(a.rig.root); a.trail?.dispose(); a.warning.dispose(); }
+
+  /** Remember where everyone was, so frames between ticks can be blended. */
+  beforeStep(world) {
+    for (const f of world.fighters) { const a = this.#actor(f); a.was = { x: f.x, y: f.y, z: f.z, face: f.face }; }
+  }
+
+  #actor(f) {
+    let a = this.actors.get(f.id);
+    if (a && a.champion !== f.champion) { this.#remove(a); a = null; }
+    if (!a) {
+      const rig = f.champion === "dummy" ? new DummyRig() : new KnellRig(f.team);
+      a = { rig, champion: f.champion, warning: new Warning(this.stage.scene), trail: f.champion === "dummy" ? null : new Trail(this.stage.scene, 0xffe7a0), was: { x: f.x, y: f.y, z: f.z, face: f.face }, steps: 0 };
+      this.stage.scene.add(rig.root); this.actors.set(f.id, a);
+    }
+    return a;
+  }
+
+  handle(world, events) {
+    const fx = this.effects, st = this.stage;
+    for (const e of events) {
+      const mine = e.id === this.watch || e.by === this.watch, near = this.watch === null ? 0.5 : mine ? 1 : 0.4;
+      const actor = this.actors.get(e.id);
+      if (e.type === "hit") {
+        const big = e.launch > 0;
+        actor?.rig.hit(big ? 1 : 0.6);
+        fx.pow(e.x - e.dx * 0.3, 1.1, e.z - e.dz * 0.3, big ? 1.9 : 1.15);
+        fx.sparks(e.x, 1.1, e.z, big ? 18 : 9, { dx: e.dx, dz: e.dz, speed: big ? 15 : 10 });
+        fx.dust(e.x, e.z, big ? 9 : 4, { dx: e.dx * 0.5, dz: e.dz * 0.5, speed: big ? 6 : 3 });
+        if (big) fx.ring(e.x, e.z, 2.6);
+        st.shake((big ? 0.42 : 0.2) * near, e.dx, e.dz); if (big && mine) st.zoom(0.8);
+      } else if (e.type === "slam") {
+        const v = Math.hypot(e.kx, e.kz) || 1, dx = e.kx / v, dz = e.kz / v;
+        actor?.rig.hit(1.5);
+        fx.pow(e.x, 1.1, e.z, 2.5); fx.shards(e.x, 1.5, e.z, e.broke ? 34 : 18, e.broke ? dx : -dx, e.broke ? dz : -dz);
+        fx.dust(e.x, e.z, e.broke ? 20 : 11, { speed: 6, size: 0.45, color: 0xffd9b8, y: 0.5 });
+        this.yard.scar(e.x - dx * 0.5, e.z - dz * 0.5, e.broke ? 2.3 : 1.5, -dx, -dz);
+        st.shake((e.broke ? 0.75 : 0.55) * near, dx, dz); if (mine) st.zoom(e.broke ? 1.6 : 1.1);
+      } else if (e.type === "wall") {
+        const wall = world.yard.walls[e.wall], cx = (wall.ax + wall.bx) / 2, cz = (wall.az + wall.bz) / 2;
+        let dx = -(wall.bz - wall.az), dz = wall.bx - wall.ax; const len = Math.hypot(dx, dz); dx /= len; dz /= len;
+        if ((e.x - cx) * dx + (e.z - cz) * dz > 0) { dx = -dx; dz = -dz; } // blocks fly away from the hit
+        this.yard.hitWall(e.wall, e.broke, dx, dz);
+        if (e.broke) { fx.dust(cx, cz, 14, { speed: 5, size: 0.55, color: 0xffd9b8, y: 0.4 }); fx.shards(cx, 1.4, cz, 16, dx, dz); }
+      } else if (e.type === "counter") {
+        fx.pow(e.x, 1.2, e.z, 2.2, COLORS.bronze); fx.ring(e.x, e.z, 4.5, { color: COLORS.bronze, life: 0.45 }); fx.sparks(e.x, 1.2, e.z, 26, { speed: 14 });
+        actor?.rig.hit(-0.8); st.shake(0.4 * near); if (mine) st.zoom(0.9);
+      } else if (e.type === "land") {
+        fx.ring(e.x, e.z, e.radius + 0.6, { life: 0.3 }); fx.dust(e.x, e.z, 14, { speed: 6, size: 0.35 }); this.yard.scar(e.x, e.z, 0.8);
+        actor?.rig.hit(0.7); st.shake(0.28 * near);
+      } else if (e.type === "bellLands") {
+        fx.pow(e.x, 0.8, e.z, 4.4); fx.ring(e.x, e.z, e.radius + 1.6, { life: 0.5 }); fx.ring(e.x, e.z, e.radius, { color: COLORS.bronze, life: 0.7 });
+        fx.dust(e.x, e.z, 34, { speed: 11, size: 0.6, color: 0xffd9b8 }); fx.shards(e.x, 0.6, e.z, 30, 0, 0, 0x9c2f22); fx.sparks(e.x, 0.6, e.z, 24, { speed: 17 });
+        this.yard.scar(e.x, e.z, e.radius * 0.95); st.shake(0.95); st.zoom(1.8);
+      } else if (e.type === "ko") {
+        actor?.rig.hit(1.6); fx.pow(e.x, 1.1, e.z, 3); st.shake(0.6 * near); if (mine) st.zoom(1.5);
+      } else if (e.type === "brickBreaks") { fx.shards(e.x, 1.1, e.z, 10, 0, 0); fx.dust(e.x, e.z, 3, { y: 0.9 });
+      } else if (e.type === "fall") fx.dust(e.x, e.z, 8, { speed: 4 });
+      else if (e.type === "climb" || e.type === "spawn") {
+        const a = this.actors.get(e.id); if (a) { a.rig.drop = 6; a.landing = true; const f = world.fighters.find((o) => o.id === e.id); a.was = { x: f.x, y: f.y, z: f.z, face: f.face }; }
+      } else if (e.type === "release") {
+        const f = world.fighters.find((o) => o.id === e.id), kind = championOf(f).abilities[e.ability].kind;
+        if (kind === "charge" || kind === "leap") fx.dust(f.x, f.z, 9, { speed: 5, dx: -e.dx * 0.6, dz: -e.dz * 0.6, size: 0.35 });
+      }
+    }
+  }
+
+  draw(world, alpha, dt) {
+    this.time += dt;
+    let sx = 0, sz = 0;
+    for (const f of world.fighters) {
+      const a = this.#actor(f), was = a.was, ability = abilityOf(f);
+      const turn = Math.atan2(Math.sin(f.face - was.face), Math.cos(f.face - was.face));
+      const at = { x: was.x + (f.x - was.x) * alpha, y: was.y + (f.y - was.y) * alpha, z: was.z + (f.z - was.z) * alpha, face: was.face + turn * alpha };
+      a.at = at;
+      a.rig.update(f, at, ability, dt, this.time);
+      if (a.landing && a.rig.drop <= 0) { a.landing = false; a.rig.hit(0.9); this.effects.dust(f.x, f.z, 8, { speed: 4 }); }
+      const early = ability?.kind === "arc" && f.act.phase === "windup" && f.act.t > ability.windup - SWING_LEAD;
+      const swinging = ability && (f.act.phase !== "windup" || early) && ["arc", "charge", "leap"].includes(ability.kind) && !(f.act.phase === "recover" && f.act.t > 0.09);
+      a.trail?.update(a.rig.neck, a.rig.tip, swinging, dt);
+      this.#warn(f, a, at, ability);
+      if (f.launched && !f.freeze && Math.random() < dt * 60) this.effects.dust(f.x, f.z, 1, { speed: 1.2, size: 0.42, y: 0.5 });
+      const pace = Math.hypot(f.vx, f.vz);
+      a.steps += pace * dt; if (a.steps > 1.5 && !f.air) { a.steps = 0; this.effects.dust(f.x, f.z, 1, { speed: 0.8, size: 0.17 }); this.onStep?.(f.id); }
+      if (f.id === this.watch) { sx = at.x; sz = at.z; }
+    }
+    for (const [id, a] of this.actors) if (!world.fighters.some((f) => f.id === id)) { this.#remove(a); this.actors.delete(id); }
+    if (this.watch === null) { const n = world.fighters.length || 1; for (const a of this.actors.values()) { sx += a.at.x / n; sz += a.at.z / n; } }
+    this.#thrown(world); this.#falling(world);
+    this.yard.update(dt);
+    // Keep the nearest opponent in frame, so you always see where your launch ends up.
+    const foe = this.watch !== null && world.fighters.filter((f) => f.id !== this.watch && !f.dead).map((f) => this.actors.get(f.id).at).sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz))[0];
+    if (foe) { sx = sx * 0.62 + foe.x * 0.38; sz = sz * 0.68 + foe.z * 0.32; }
+    // Lead slightly towards the middle, so the yard stays framed near its edges.
+    this.stage.follow(Math.max(-5.5, Math.min(5.5, sx * 0.7)), Math.max(-2.8, Math.min(3.2, sz * 0.6)) + (this.watch === null ? 4.2 : 1.2), dt);
+    this.effects.update(dt, this.stage.camera);
+    this.stage.render();
+  }
+
+  #warn(f, a, at, ability) {
+    const w = a.warning, up = f.act?.phase === "windup", mine = f.team === 0;
+    if (!ability || !up || ability.kind === "bellDrop") { if (!(ability?.kind === "leap" && f.act.phase === "active")) return w.hide(); }
+    const progress = f.act.t / ability.windup;
+    if (ability.kind === "arc") w.show("arc", [ability.range + 0.3, ability.arc], at.x, at.z, at.face, progress, mine);
+    else if (ability.kind === "charge") w.show("lane", [ability.speed * ability.active + ability.reach, 1.7], at.x, at.z, at.face, progress, mine);
+    else if (ability.kind === "throw") w.show("lane", [11, 0.7], at.x, at.z, at.face, progress, mine);
+    else if (ability.kind === "leap" && f.act.lx !== undefined) w.show("circle", [ability.radius], f.act.lx, f.act.lz, 0, f.act.t / ability.active, mine);
+    else w.hide();
+  }
+
+  #thrown(world) {
+    const seen = new Set();
+    for (const b of world.bricks) {
+      seen.add(b.id);
+      let m = this.bricks.get(b.id);
+      if (!m) { m = part(new THREE.BoxGeometry(0.62, 0.32, 0.36), toon(COLORS.stone)); this.stage.scene.add(m); this.bricks.set(b.id, m); }
+      m.position.set(b.x, 1.05, b.z); m.rotation.set(this.time * 13, Math.atan2(b.dx, b.dz), this.time * 6);
+      if (b.speed > 15) this.effects.sparks(b.x, 1.05, b.z, 1, { speed: 2 });
+    }
+    for (const [id, m] of this.bricks) if (!seen.has(id)) { this.stage.scene.remove(m); this.bricks.delete(id); }
+  }
+
+  #falling(world) {
+    const seen = new Set();
+    for (const d of world.drops) {
+      seen.add(d.id);
+      let o = this.drops.get(d.id);
+      if (!o) {
+        const band = (r, y, thick) => part(new THREE.TorusGeometry(r, thick, 8, 36), toon(COLORS.bronzeDark), { at: [0, y, 0], turn: [Math.PI / 2, 0, 0] });
+        o = { bell: part(bellGeometry(), toon(0xf09a1c)), warning: new Warning(this.stage.scene) };
+        o.bell.add(band(0.53, -0.29, 0.028), band(0.345, 0.1, 0.022), band(0.325, 0.2, 0.014), band(0.13, 0.66, 0.035));
+        this.stage.scene.add(o.bell); this.drops.set(d.id, o);
+      }
+      const k = d.t / d.ability.fuse;
+      o.warning.show("circle", [d.ability.radius], d.x, d.z, 0, k, d.team === 0);
+      o.bell.scale.setScalar(4.1); o.bell.position.set(d.x, 1.6 + (1 - k * k) * 24, d.z); o.bell.rotation.set(Math.sin(this.time * 14) * 0.07, this.time * 2, 0);
+    }
+    for (const [id, o] of this.drops) if (!seen.has(id)) { 
+      // The bell stands where it fell for a moment, then sinks into the clay.
+      if (!o.landed) { o.landed = this.time; o.warning.dispose(); }
+      const t = this.time - o.landed, ring = Math.exp(-t * 7) * Math.sin(t * 38);
+      o.bell.position.y = 1.55 - Math.max(0, t - 0.22) ** 2 * 45; o.bell.rotation.x = ring * 0.12; o.bell.scale.set(4.1 + ring * 0.6, 4.1 - ring * 0.9, 4.1 + ring * 0.6);
+      if (t > 0.6) { this.stage.scene.remove(o.bell); this.drops.delete(id); }
+    }
+  }
+
+  /** Screen position above a fighter's head. */
+  above(id) { const a = this.actors.get(id); return a?.at && a.rig.root.visible ? this.stage.toScreen(a.at.x, 2.75 + Math.max(-3, a.rig.root.position.y), a.at.z) : null; }
+}

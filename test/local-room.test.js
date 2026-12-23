@@ -21,13 +21,15 @@ const other = (room) => room.peers().find((peer) => !peer.sameTab);
 
 test("peers find each other, share presence and notice a leaver", async (t) => {
   const [a, b] = pair(t);
-  let left = 0;
-  a.onPeers((change) => { left += change.left.length; });
+  let left = 0, joined = 0;
+  a.onPeers((change) => { left += change.left.length; joined += change.joined.filter((peer) => !peer.sameTab).length; });
   await b.presence({ x: 1, y: 2 });
   await b.presence({ x: 3, y: null });
   await until(() => other(a)?.presence.x === 3);
   assert.deepEqual(other(a).presence, { x: 3 });
   assert.equal(a.peers().length, 2);
+  await until(() => joined === 1); // someone who leaves before being announced is rightly never reported
+  assert.equal(joined, 1);
   b.close();
   await until(() => left === 1);
   assert.equal(left, 1);

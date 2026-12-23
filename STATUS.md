@@ -1,6 +1,6 @@
 # Status
 
-**Stage 2: one champion against a dummy.** Stage 1's latency test passed on one computer; two networks still to check.
+**Stage 2: one champion against a dummy, playable.** Needs a human to judge feel and sound. Stage 1's latency test passed on one computer; two networks still to check.
 
 ## Decisions
 - **Name:** Grudgeyard. No matches found on Steam, GitHub or a web search on 2026-12-23. This was not a trademark search.
@@ -30,6 +30,23 @@ What this suggests:
 - **Events may be a faster path for casts,** but only people with Contributor access can send them. Never require them.
 - **Not tested yet:** two different networks, and whether guests can use private rooms and events.
 
+## Stage 2: what exists
+- Knell: five buttons and one empowered version. Wall slams, breakable walls, pits, permanent floor cracks.
+- Old Sack the practice dummy (standing, moving or throwing bricks), and a computer-controlled Knell.
+- Nine short lessons that wait for you to do the thing.
+- Synthesised sound, cel-shaded Three.js rendering, frame-rate overlay (backquote key).
+
+## Stage 2: how it was checked
+- Automated tests cover abilities, slams, pits, blocking, cancelling, input buffering, saving and loading, and 200 bot fights.
+- Bot mirror matches: 2,100 fights, each side winning within 2.5 points of half. Median about 14 seconds, but bots never back off, so expect longer rounds from people.
+- Played with real mouse and keyboard input in Chromium on an M1 Pro: about 120 fps, slowest frame 16 ms while sparring.
+- **Not checked:** feel, sound and fun (needs a person), slower laptops, Safari, Firefox.
+
+## Known gaps
+- Keys can't be changed in the game yet. The bindings are already data in `src/input/controls.js`.
+- Empty space shows beside the yard when a fight moves to the left or right edge.
+
 ## Next
-- Stage 2: one champion against a dummy, with wall slams and pits.
-- Repeat the latency test with a phone on cellular before relying on these numbers for online play.
+- Get feedback on feel and sound before adding a second champion.
+- Repeat the latency test with a phone on cellular.
+- Stage 3: online 1v1 with a second champion and arena changes between rounds.
