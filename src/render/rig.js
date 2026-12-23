@@ -4,6 +4,7 @@ import { toon, part, COLORS } from "./toon.js";
 
 export const ball = new THREE.SphereGeometry(1, 20, 14);
 const limb = new THREE.CapsuleGeometry(1, 1, 4, 10).translate(0, 0, 0);
+ball.userData.shared = limb.userData.shared = true;
 export const SWING_LEAD = 0.08;
 const UP = new THREE.Vector3(0, 1, 0);
 export const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;

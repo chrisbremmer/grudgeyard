@@ -54,3 +54,9 @@ export function part(geometry, material, { at = [0, 0, 0], scale = [1, 1, 1], tu
   if (ink) mesh.add(new THREE.Mesh(geometry, outline));
   return mesh;
 }
+
+/** Take something off the scene for good and free its shapes. Mark a geometry `userData.shared` if others still use it. */
+export function discard(scene, object) {
+  scene.remove(object);
+  object.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+}

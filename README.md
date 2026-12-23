@@ -6,21 +6,30 @@ A multiplayer arena brawler for you and your friends, played in the browser. Eve
 
 ![Knell launches a practice dummy straight through the yard wall](docs/images/wall-smash.png)
 
-**Status:** early development. Two fighters, online 1v1 over five rounds, and a computer opponent. It hasn't been playtested yet. See [STATUS.md](STATUS.md).
+![Round three of a 2v2: broken walls, cracks everywhere and a wall Mortar just built](docs/images/two-against-two.png)
 
-## Controls
+**Status:** early development. Four fighters, online 1v1 and 2v2, co-op against computers, and three computer difficulty levels. No group playtest yet. See [STATUS.md](STATUS.md).
 
-| Input | Knell | Wick |
-|---|---|---|
-| W A S D, mouse | Move and aim | Move and aim |
-| Click, or hold | Toll: swing the bell | Ember: throw fire |
-| Right click or F | Ring Out: charge and launch someone | Yank: hook someone and pull them past you |
-| Space | Heave: leap, untouchable in the air | Flicker: dart away |
-| E or Shift | Brace: block a hit and throw it back | Flare: blast away anyone close |
-| Q (half energy) | Smash Out: launch someone through a wall | Long Yank: pull someone through a wall |
-| R (full energy) | Last Call: drop a giant bell | Wildfire: a line of explosions |
+## Fighters
 
-C cancels a wind-up. The backquote key shows frame rate and connection details.
+| Key | Knell, launches people | Wick, yanks people | Snip, flips people behind | Mortar, builds walls |
+|---|---|---|---|---|
+| Click, or hold | Toll: swing the bell | Ember: throw fire | Nip: quick cuts | Rubble: throw bricks, best up close |
+| Right click or F | Ring Out: charge and launch | Yank: hook and pull past you | Cross Stitch: dart through and flip | Shove: a wave that pushes into walls |
+| Space | Heave: leap | Flicker: dart away | Slip: short, quick dodge | Barrow: hop away |
+| E or Shift | Brace: block and throw back | Flare: blast away anyone close | Riposte: block and throw back | Raise: build a wall |
+| Q (half energy) | Smash Out | Long Yank | Run Through | Landslide |
+| R (full energy) | Last Call: a giant bell | Wildfire: a line of explosions | Ribbons: spin | Boxed In: drop four walls around someone |
+
+Move with W A S D and aim with the mouse. Q always sends people straight through a wall. C cancels a wind-up. Every key can be changed in **Settings**. The backquote key shows frame rate and connection details.
+
+## Ways to play
+
+- **1 against 1**, online or against the computer.
+- **2 against 2** with two to four people. Computers fill empty places, and take over if someone leaves.
+- **Together against computers**: two people on the same side.
+
+First to three rounds. After each round, the losing side changes the yard for everyone.
 
 ## Run it locally
 
@@ -32,7 +41,7 @@ npm start
 
 Open http://localhost:4173 to play.
 
-To play both sides of an online match, open http://localhost:4173/tools/side-by-side.html. Two players share one window and connect through a local stand-in for the live network. Add `?delay=75&jitter=20&loss=5` to simulate a worse connection, or `?page=latency` for the latency test.
+To play every side of an online match, open http://localhost:4173/tools/side-by-side.html. Two players share one window (or add `?players=4`) and connect through a local stand-in for the live network. Add `?delay=75&jitter=20&loss=5` to simulate a worse connection, or `?page=latency` for the latency test.
 
 ## Test
 

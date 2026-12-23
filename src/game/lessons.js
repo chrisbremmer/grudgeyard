@@ -1,7 +1,8 @@
 // Short prompts that teach by doing. Each one waits for the thing to actually happen.
 import { keyLabel } from "../input/controls.js";
 const key = (action) => { const label = keyLabel(action); return /click/i.test(label) ? label : `Press ${label}`; };
-
+/** The same in the middle of a sentence. */
+const then = (action) => key(action).replace(/^./, (c) => c.toLowerCase());
 const moving = () => `Move with ${["up", "left", "down", "right"].map((a) => keyLabel(a)).join(" ")}`;
 
 export const LESSONS = { knell: [
@@ -12,26 +13,26 @@ export const LESSONS = { knell: [
   { text: () => "Now launch it through the gap, or into a pit", event: (e, me) => e.type === "fall" && e.by === me },
   { text: () => `It throws bricks. ${key("guard")} just before one lands to send it back`, start: "throw", event: (e, me) => e.type === "counter" && e.id === me },
   { text: () => `${key("dash")} to leap. Nothing can hit you in the air`, event: (e, me) => e.type === "land" && e.id === me },
-  { text: () => `With half your energy, ${key("power").toLowerCase()} to send it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "smashOut" && e.id === me },
-  { text: () => `Hit things to fill your energy, then ${key("ultimate").toLowerCase()} to drop the big bell`, event: (e) => e.type === "bellLands" },
+  { text: () => `With half your energy, ${then("power")} to send it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "smashOut" && e.id === me },
+  { text: () => `Hit things to fill your energy, then ${then("ultimate")} to drop the big bell`, event: (e) => e.type === "bellLands" },
 ], wick: [
   { text: moving, need: (g) => g.walked > 5 },
   { text: () => `${key("primary")} to throw embers. Hold it to keep throwing`, event: (e, me) => e.type === "hit" && e.by === me },
   { text: () => `${key("secondary")} to hook the dummy and yank it past you. Stand between it and a wall`, event: (e, me) => e.type === "slam" && e.by === me },
   { text: () => "Now stand past a pit and yank it in", event: (e, me) => e.type === "fall" && e.by === me },
-  { text: () => `Get close, then ${key("guard").toLowerCase()} to blast it away`, event: (e, me) => e.type === "hit" && e.move === "Flare" && e.by === me },
+  { text: () => `Get close, then ${then("guard")} to blast it away`, event: (e, me) => e.type === "hit" && e.move === "Flare" && e.by === me },
   { text: () => `${key("dash")} to dart out of trouble`, event: (e, me) => e.type === "land" && e.id === me },
-  { text: () => `With half your energy, ${key("power").toLowerCase()} to yank it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "longYank" && e.id === me },
-  { text: () => `Hit things to fill your energy, then ${key("ultimate").toLowerCase()} for a line of fire`, event: (e) => e.type === "fireBursts" },
+  { text: () => `With half your energy, ${then("power")} to yank it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "longYank" && e.id === me },
+  { text: () => `Hit things to fill your energy, then ${then("ultimate")} for a line of fire`, event: (e) => e.type === "fireBursts" },
 ], snip: [
   { text: moving, need: (g) => g.walked > 5 },
-  { text: () => `Get close and ${key("primary").toLowerCase()} to nip. Hold it to keep going`, event: (e, me) => e.type === "hit" && e.by === me },
+  { text: () => `Get close and ${then("primary")} to nip. Hold it to keep going`, event: (e, me) => e.type === "hit" && e.by === me },
   { text: () => `${key("secondary")} to dart through the dummy and flip it behind you. Put a wall at your back first`, event: (e, me) => e.type === "slam" && e.by === me },
   { text: () => "Now flip it into a pit", event: (e, me) => e.type === "fall" && e.by === me },
   { text: () => `It throws bricks. ${key("guard")} just before one lands to send it back`, start: "throw", event: (e, me) => e.type === "counter" && e.id === me },
   { text: () => `${key("dash")} to slip away. It comes back quickly`, event: (e, me) => e.type === "land" && e.id === me },
-  { text: () => `With half your energy, ${key("power").toLowerCase()} to flip it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "runThrough" && e.id === me },
-  { text: () => `Hit things to fill your energy, then get close and ${key("ultimate").toLowerCase()} to spin`, event: (e, me) => e.type === "slash" && e.last && e.id === me },
+  { text: () => `With half your energy, ${then("power")} to flip it through a wall in one hit`, event: (e, me) => e.type === "release" && e.ability === "runThrough" && e.id === me },
+  { text: () => `Hit things to fill your energy, then get close and ${then("ultimate")} to spin`, event: (e, me) => e.type === "slash" && e.last && e.id === me },
 ], mortar: [
   { text: moving, need: (g) => g.walked > 5 },
   { text: () => `${key("primary")} to throw rubble. It hurts most up close`, event: (e, me) => e.type === "hit" && e.by === me },
@@ -39,8 +40,8 @@ export const LESSONS = { knell: [
   { text: () => `${key("secondary")} to shove the dummy into any wall`, event: (e, me) => e.type === "slam" && e.by === me },
   { text: () => "Now shove it into a pit", event: (e, me) => e.type === "fall" && e.by === me },
   { text: () => `${key("dash")} to hop out of trouble`, event: (e, me) => e.type === "land" && e.id === me },
-  { text: () => `With half your energy, ${key("power").toLowerCase()} for a landslide that goes through walls`, event: (e, me) => e.type === "release" && e.ability === "landslide" && e.id === me },
-  { text: () => `Hit things to fill your energy, then ${key("ultimate").toLowerCase()} to box someone in`, event: (e) => e.type === "boxLands" },
+  { text: () => `With half your energy, ${then("power")} for a landslide that goes through walls`, event: (e, me) => e.type === "release" && e.ability === "landslide" && e.id === me },
+  { text: () => `Hit things to fill your energy, then ${then("ultimate")} to box someone in`, event: (e) => e.type === "boxLands" },
 ] };
 
 export class Lessons {

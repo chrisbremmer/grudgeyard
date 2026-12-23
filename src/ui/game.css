@@ -124,6 +124,7 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #keys button[aria-pressed="true"], #closeSettings { background: var(--bronze); }
 @media (max-width: 560px) { #keys { grid-template-columns: 1fr; } }
 #notice { position: absolute; left: 50%; top: 40vh; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 14px 24px; border: 3px solid var(--ink); border-radius: 10px; background: var(--chalk); color: var(--ink); font-size: 19px; font-weight: 700; text-align: center; }
+[data-screen="match"] #notice { top: 132px; padding: 7px 14px; font-size: 15px; }
 #net { position: absolute; left: 18px; bottom: 14px; margin: 0; padding: 5px 10px; border-radius: 6px; background: var(--ink); color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
 #net.slow { color: var(--bronze); }
 [data-screen="title"] :is(header, footer, #lesson, #lobby, #score, #notice), [data-screen="play"] :is(#title, #score, #leave), [data-screen="match"] :is(#title, #lobby, #lesson, .practice) { display: none; }

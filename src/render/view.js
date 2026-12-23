@@ -9,7 +9,7 @@ import { MortarRig, stoneMesh, waveMesh, laidWall } from "./mortar-rig.js";
 import { MatchView } from "./match-view.js";
 import { Effects, Trail, Warning } from "./effects.js";
 import { abilityOf, championOf } from "../sim/champions.js";
-import { part, toon, COLORS } from "./toon.js";
+import { part, toon, COLORS, discard } from "./toon.js";
 
 const RIGS = { knell: KnellRig, wick: WickRig, snip: SnipRig, mortar: MortarRig, dummy: DummyRig };
 const SWUNG = ["arc", "charge", "leap", "flurry"]; // moves that leave a trail
@@ -36,7 +36,7 @@ export class View {
     for (const a of this.actors.values()) this.#remove(a);
     this.actors.clear();
   }
-  #remove(a) { this.stage.scene.remove(a.rig.root); a.trail?.dispose(); a.warning.dispose(); }
+  #remove(a) { discard(this.stage.scene, a.rig.root); a.trail?.dispose(); a.warning.dispose(); }
 
   /** Rebuild the fighters, after the team colours change. */
   repaint() { for (const a of this.actors.values()) this.#remove(a); this.actors.clear(); }
@@ -204,7 +204,7 @@ export class View {
       else m.rotation.set(this.time * 13, Math.atan2(b.dx, b.dz), this.time * 6);
       if (!look && b.speed > 15) this.effects.sparks(b.x, 1.05, b.z, 1, { speed: 2 });
     }
-    for (const [id, m] of this.bricks) if (!seen.has(id)) { this.stage.scene.remove(m); this.bricks.delete(id); }
+    for (const [id, m] of this.bricks) if (!seen.has(id)) { discard(this.stage.scene, m); this.bricks.delete(id); }
   }
 
   #falling(world) {
@@ -240,12 +240,12 @@ export class View {
       o.bell.scale.setScalar(4.1); o.bell.position.set(d.x, 1.6 + (1 - k * k) * 24, d.z); o.bell.rotation.set(Math.sin(this.time * 14) * 0.07, this.time * 2, 0);
     }
     for (const [id, o] of this.drops) if (!seen.has(id)) {
-      if (o.fire || o.box) { o.warning.dispose(); if (o.box) this.stage.scene.remove(o.box); this.drops.delete(id); continue; }
+      if (o.fire || o.box) { o.warning.dispose(); if (o.box) discard(this.stage.scene, o.box); this.drops.delete(id); continue; }
       // The bell stands where it fell for a moment, then sinks into the clay.
       if (!o.landed) { o.landed = this.time; o.warning.dispose(); }
       const t = this.time - o.landed, ring = Math.exp(-t * 7) * Math.sin(t * 38);
       o.bell.position.y = 1.55 - Math.max(0, t - 0.22) ** 2 * 45; o.bell.rotation.x = ring * 0.12; o.bell.scale.set(4.1 + ring * 0.6, 4.1 - ring * 0.9, 4.1 + ring * 0.6);
-      if (t > 0.6) { this.stage.scene.remove(o.bell); this.drops.delete(id); }
+      if (t > 0.6) { discard(this.stage.scene, o.bell); this.drops.delete(id); }
     }
   }
 

@@ -1,6 +1,6 @@
 # Playtest guide
 
-About 30 minutes with one friend, on a voice call. The question is whether they want another match, not whether they're polite about it.
+About 30 minutes with one to three friends, on a voice call. With two people, play 1 against 1 first, then Together against computers. With three or four, play 2 against 2. The question is whether they want another match, not whether they're polite about it.
 
 ## Before
 - Play one match yourself in two windows, so you know the page works.

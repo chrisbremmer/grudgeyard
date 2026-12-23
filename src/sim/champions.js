@@ -29,7 +29,7 @@ export const CHAMPIONS = {
     },
   },
   snip: {
-    name: "Snip", job: "Darts in and out, flips people behind", hp: 125, speed: 7.3, radius: 0.5,
+    name: "Snip", job: "Darts in and out, flips people behind", hp: 135, speed: 7.3, radius: 0.5,
     ai: { near: 1.4, far: 2.2, reach: 2.7, launch: 4.2, guard: "block", dash: "both", ultimate: 2.8 },
     slots: { primary: "nip", secondary: "crossStitch", power: "runThrough", dash: "slip", guard: "riposte", ultimate: "ribbons" },
     abilities: {

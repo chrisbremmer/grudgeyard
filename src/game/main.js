@@ -270,6 +270,9 @@ $("colours").addEventListener("change", (e) => { store.set("colours", e.target.v
 const settings = new Settings({ store,
   onKeys: () => { hud.setChampion(hud.champion, true); game.lessons?.refresh(); },
   onOpen: () => { controls.release(); controls.enabled = false; }, onClose: () => { controls.enabled = game.screen !== "title"; $("game").focus({ preventScroll: true }); } });
+// After a mouse click on any button, give the keys back to the game. Otherwise Space presses the button again instead of dodging.
+// People moving through the page by keyboard (detail is 0) keep their place.
+addEventListener("click", (e) => { if (e.detail > 0 && e.target.closest?.("button") && !settings.open && game.screen !== "title") $("game").focus({ preventScroll: true }); });
 addEventListener("keydown", (e) => { if (e.code === "Backquote" && e.target.tagName !== "INPUT") $("stats").hidden = !$("stats").hidden; });
 document.addEventListener("visibilitychange", () => game.lobby?.setHidden(document.hidden));
 

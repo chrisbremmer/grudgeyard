@@ -1,6 +1,6 @@
 # Status
 
-**Stage 3: online 1v1, ready for its first playtest.** Two fighters, best of five, yard changes between rounds. Next is people playing it, following [the playtest guide](docs/PLAYTEST.md). No new fighters or finished arena art before then.
+**Stage 4: four fighters, 1v1, 2v2 and co-op, built ahead of the group playtest.** The plan was to stop after 1v1 until friends had played it. No friends were available, so the owner chose to carry on. Whether any of it is fun with real people is still unknown. See [the playtest guide](docs/PLAYTEST.md).
 
 ## Decisions
 - **Name:** Grudgeyard. No matches found on Steam, GitHub or a web search on 2026-12-23. This was not a trademark search.
@@ -55,13 +55,37 @@ What this suggests:
 - When an attack looks like a hit on the attacker's screen, the other side agrees about 90% of the time for Knell's melee and 72% for Wick's embers. The rest show as "Dodged".
 - **Not checked:** a match on the live page, two different networks, invited guests, sound, Safari, Firefox, slower laptops, and whether any of it is fun.
 
+## Stage 4: what exists
+- **Snip**, a tailor who darts through people, and **Mortar**, a bricklayer who builds walls. Own lessons, looks and sounds.
+- 2v2 for two to four people, co-op against computers, computers that fill in or take over, names over heads, and watching a teammate once you're down.
+- Easy, Normal and Hard computers. Harder ones react faster and plan launches; they don't cheat.
+- Settings: every key, sound, screen shake and two team colour sets. Awards and a crown at the end of a match.
+
+## Stage 4: how it was checked
+- 88 automated tests, including 2v2 matches with two, three and four people over bad links, people leaving mid-match, and 80 computer 2v2 rounds.
+- In a browser with simulated delay (about 200 ms there and back) and 4% of messages lost: four people in 2v2 through a rematch, a guest leaving, the host leaving, Snip against Mortar, and co-op. Every screen agreed on the score and damage.
+- All four tutorials finished with real key presses.
+- 2v2 held above 100 fps over three rounds on an M1 Pro. The host also ran three computers.
+- Balance between computers, share of rounds won, about 48 matches per fighter and level. Expect a few points of noise:
+
+| | Knell | Wick | Snip | Mortar |
+|---|---|---|---|---|
+| Easy | 53% | 48% | 40% | 59% |
+| Normal | 50% | 52% | 49% | 50% |
+| Hard | 56% | 49% | 51% | 44% |
+
+- 157 computer 2v2 rounds, played before Snip's last small health increase: half ended within 17 seconds, longest 35.
+- **Fixed on the way:** healing from the bell never showed on the other person's screen; Space re-picked a fighter instead of dodging right after choosing one; memory use grew all match; blocking a swing that hit two people crashed the match.
+- **Not checked:** 2v2 on the live network, two different networks, invited guests, sound, Safari, Firefox, slower laptops, and fun.
+
 ## Known gaps
-- With three or more people in the lobby, the others practise until a match ends. There's no spectating yet.
-- If the host leaves, the match ends and the other player returns to practice.
-- Keys can't be changed in the game yet. The bindings are already data in `src/input/controls.js`.
+- People waiting in the lobby can't watch a match in progress.
+- If the host leaves, the match ends for everyone.
+- Snip is weaker and Mortar stronger at the easiest level, which may be true for beginners too.
 - Empty space shows beside the yard when a fight moves to the left or right edge.
+- No handicap option yet.
 
 ## Next
-- Play a match on the live page, first with two windows, then with a friend.
+- Play 2v2 on the live page in several windows, then with friends.
 - Run the playtest, with yard changes on and off, and decide what to keep.
 - Repeat the latency test with a phone on cellular.
