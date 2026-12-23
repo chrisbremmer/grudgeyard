@@ -18,8 +18,9 @@ h1 span { display: block; margin-top: 6px; font: 700 18px/1.2 Rubik, system-ui, 
 .result[data-state="stop"] h2 { color: var(--stop); }
 .progress { height: 10px; margin-top: 14px; border-radius: 5px; overflow: hidden; background: #4b3033; }
 .progress i { display: block; width: 0; height: 100%; background: var(--chalk); }
+.slow { margin: 0; padding: 14px 16px; border-radius: 8px; background: var(--adapt); color: var(--ink); font-weight: 500; }
 .player { padding: 14px 0; border-top: 2px solid #4b3033; }
-.player h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 17px; }
+.player h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 17px; }
 .player h3 i { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--ink); }
 .player h3 small { margin-left: auto; white-space: nowrap; color: var(--soft); font-size: 14px; font-weight: 400; }
 .player dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }

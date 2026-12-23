@@ -12,6 +12,11 @@ function pair(t, options = {}) {
   t.after(() => rooms.forEach((room) => room.close()));
   return rooms;
 }
+/** Waits for a condition, but for less than the 1 s keepalive, which would hide a lost message. */
+async function until(condition) {
+  const end = performance.now() + 800;
+  while (!condition() && performance.now() < end) await wait(5);
+}
 const other = (room) => room.peers().find((peer) => !peer.sameTab);
 
 test("peers find each other, share presence and notice a leaver", async (t) => {
@@ -20,11 +25,11 @@ test("peers find each other, share presence and notice a leaver", async (t) => {
   a.onPeers((change) => { left += change.left.length; });
   await b.presence({ x: 1, y: 2 });
   await b.presence({ x: 3, y: null });
-  await wait(120);
+  await until(() => other(a)?.presence.x === 3);
   assert.deepEqual(other(a).presence, { x: 3 });
   assert.equal(a.peers().length, 2);
   b.close();
-  await wait(80);
+  await until(() => left === 1);
   assert.equal(left, 1);
   assert.equal(a.peers().length, 1);
 });
@@ -52,7 +57,7 @@ test("presence over 4 KiB is refused and not applied", async (t) => {
 
 test("a newcomer is seen before setting any presence", async (t) => {
   const [a, b] = pair(t);
-  await wait(60);
+  await until(() => a.peers().length === 2 && b.peers().length === 2);
   assert.deepEqual([a.peers().length, b.peers().length], [2, 2]);
 });
 
@@ -60,7 +65,7 @@ test("named rooms do not leak into the lobby", async (t) => {
   const [a, b] = pair(t);
   const [ra, rb] = [await a.join("match-1"), await b.join("match-1")];
   await rb.presence({ secret: 1 });
-  await wait(100);
+  await until(() => other(ra)?.presence.secret === 1 && other(a));
   assert.equal(other(ra).presence.secret, 1);
   assert.equal(other(a).presence.secret, undefined);
 });

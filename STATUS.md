@@ -17,13 +17,14 @@
 | Date | Setup | Median | p95 | Notes |
 |---|---|---|---|---|
 | 2026-12-23 | Live artifact, two windows on one computer, about 27 s, build 1 | 100 ms | 192 ms | Not a real test. About 12 updates a second arrived instead of 30. A 2 s gap was probably a hidden window. |
+| 2026-12-23 | Live artifact, two visible windows on one computer, 196 s, build 3 | 151 and 163 ms | 229 and 240 ms | 30.3 updates a second sent, 13.9 received. Both pages ran at 30 frames a second, probably Chrome's Energy Saver. No gaps over 500 ms. |
 
-Build 2 ignores short hides and reports updates sent and received separately. It has only been confirmed to load and connect on the live network.
+These are pessimistic if the frame cap is the cause, because updates arrive at most once per frame. A single event reached the relay and came back in 48 and 118 ms.
 
 ## Open problems
-- **Low update rate:** find out whether 12 a second was window throttling or the live network. If it's the network, movement needs more smoothing and state must be sent less often.
+- **Low update rate:** build 4 compares small and large messages and warns when the browser is capped. If neither explains the loss, movement needs more smoothing and state must be sent less often.
 - **Guests:** check whether they can use private rooms and events. The test reports both.
 
 ## Next
-- Run the latency test between two homes for 3 minutes. Online play waits for the result.
+- Run build 4 with Energy Saver off, then between two different networks. Online play waits for the result.
 - Stage 2: one champion against a dummy, with wall slams and pits.

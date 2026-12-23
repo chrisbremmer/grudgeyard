@@ -43,6 +43,9 @@ export class LatencyProbe {
     if (link.lastSeq !== null && seq <= link.lastSeq) return;
 
     const [hidden, pauses] = Array.isArray(presence.h) ? presence.h : [0, 0];
+    // Messages switch between small and large, to show whether size costs anything.
+    const size = presence.z === 1 ? "large" : "small";
+    const bucket = link.sizes[size];
     const paused = this.#hidden || hidden === 1 || pauses !== (link.pauses ?? pauses) || now < this.#ignoreUntil;
     link.pauses = pauses;
     if (paused) link.ignoreUntil = now + 1000;
@@ -53,6 +56,7 @@ export class LatencyProbe {
         link.activeMs += gap;
         link.sent += seq - link.lastSeq;
         link.received += 1;
+        if (link.size === size) { bucket.received += 1; bucket.ms += gap; }
         link.longestGap = Math.max(link.longestGap, gap);
         if (gap > TARGETS.stallMs) link.stalls += 1;
       }
@@ -66,11 +70,11 @@ export class LatencyProbe {
       link.lastEcho = echo[0];
       const roundTrip = now - echo[1];
       if (!link.paused && roundTrip >= 0) {
-        if (link.samples.length < MAX_SAMPLES) link.samples.push(roundTrip);
+        if (link.samples.length < MAX_SAMPLES) { link.samples.push(roundTrip); bucket.samples.push(roundTrip); }
         link.recent = roundTrip;
       }
     }
-    Object.assign(link, { lastSeq: seq, lastClock: clock, lastAt: now });
+    Object.assign(link, { lastSeq: seq, lastClock: clock, lastAt: now, size });
   }
 
   forget(peer) { this.#links.delete(peer); }
@@ -97,12 +101,15 @@ export class LatencyProbe {
       stalls: link.stalls,
       rate: seconds > 0 ? link.received / seconds : 0,
       sentRate: seconds > 0 ? link.sent / seconds : 0,
+      sizes: Object.fromEntries(Object.entries(link.sizes).map(([name, { received, ms, samples }]) =>
+        [name, { rate: ms > 0 ? (received * 1000) / ms : 0, median: quantile(samples, 0.5) }])),
       paused: link.paused || (link.lastAt !== null && this.#hidden),
     };
     return { ...result, verdict: verdict(result) };
   }
 
   #newLink() {
-    return { lastSeq: null, lastClock: 0, lastAt: null, lastEcho: 0, samples: [], recent: null, activeAt: null, activeMs: 0, received: 0, sent: 0, pauses: null, longestGap: 0, stalls: 0, paused: false, ignoreUntil: -Infinity };
+    const bucket = () => ({ received: 0, ms: 0, samples: [] });
+    return { size: null, sizes: { small: bucket(), large: bucket() }, lastSeq: null, lastClock: 0, lastAt: null, lastEcho: 0, samples: [], recent: null, activeAt: null, activeMs: 0, received: 0, sent: 0, pauses: null, longestGap: 0, stalls: 0, paused: false, ignoreUntil: -Infinity };
   }
 }

@@ -69,6 +69,19 @@ test("updates sent and received are counted separately", () => {
   assert.equal(sentRate, 30);
 });
 
+test("small and large messages are measured apart", () => {
+  let time = 0;
+  const probe = new LatencyProbe({ now: () => time });
+  for (let seq = 1; seq <= 400; seq += 1) {
+    const large = Math.floor(time / 2000) % 2;
+    probe.receive("b", { q: [seq, time], e: {}, h: [0, 0], z: large }, "a");
+    time += large ? 100 : 40;
+  }
+  const { small, large } = probe.summary("b").sizes;
+  assert.ok(Math.abs(small.rate - 25) < 0.5, `small ${small.rate}`);
+  assert.ok(Math.abs(large.rate - 10) < 0.5, `large ${large.rate}`);
+});
+
 test("a visible pause counts as a stall", () => {
   let time = 0;
   const probe = new LatencyProbe({ now: () => time });
