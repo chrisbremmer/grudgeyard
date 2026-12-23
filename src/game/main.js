@@ -131,7 +131,7 @@ function tick() {
   if (game.bout) {
     const events = game.bout.tick(aimed(game.bout.mine));
     react(events); // before a new round swaps the world
-    if (game.world !== game.bout.world) { game.world = game.bout.world; view.load(game.world); view.beforeStep(game.world); touched.clear(); }
+    if (game.world !== game.bout.world) { game.world = game.bout.world; view.load(game.world, { remember: true }); view.beforeStep(game.world); touched.clear(); }
     return;
   }
   const w = game.world, [me, foe] = w.fighters, title = game.screen === "title";
@@ -190,6 +190,7 @@ function frame(now) {
   const waiting = game.bout?.remote ? game.lobby.waiting : null;
   if (waiting) owed = 0; else owed += dt * game.speed; // speed is for slow-motion checks
   while (owed >= DT) { owed -= DT; view.beforeStep(game.world); tick(); }
+  view.aside = game.screen === "play" && innerWidth > 760 ? 2.6 : 0;
   if (game.bout) view.match?.update(game.bout.m, zoneAt(game.bout.m, game.world.yard.bell), game.bout.me, dt, now / 1000);
   view.draw(game.world, owed / DT, dt * game.speed);
   view.stage.watchSpeed(dt);
@@ -215,7 +216,7 @@ function stats() {
   if ($("stats").hidden) return;
   const info = view.stage.renderer.info.render, b = game.bout;
   $("stats").textContent = [`build ${BUILD}`, `${fps.toFixed(0)} fps, slowest 1% ${sorted[Math.floor(sorted.length * 0.99)]?.toFixed(1)} ms`, `${info.calls} draws, ${(info.triangles / 1000).toFixed(0)}k triangles`,
-    ...(link ? [`round trip ${Math.round(link.median)} ms, slowest 5% ${Math.round(link.p95)} ms`, `longest gap ${Math.round(link.longestGap)} ms, ${link.rate.toFixed(1)} updates a second`, `their fighter is shown ${Math.round(b.in.delay ?? 0)} ms late`, `${b.out.waiting} events waiting, ${b.host ? "host" : "guest"}`] : [])].join("\n");
+    ...(link ? [`round trip ${Math.round(link.median)} ms, slowest 5% ${Math.round(link.p95)} ms`, `longest gap ${Math.round(link.longestGap)} ms, ${link.rate.toFixed(1)} updates a second`, `${b.out.waiting} events waiting, ${b.host ? "host" : "guest"}`] : [])].join("\n");
 }
 
 function resize() { view.stage.resize(); hud.resize(view.stage); }

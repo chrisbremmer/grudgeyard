@@ -80,4 +80,15 @@ export function wickBrain(w, f, skill = 0.5) {
   return input;
 }
 
-export const brainFor = (f) => ({ knell: knellBrain, wick: wickBrain }[f.champion]);
+const BRAINS = { knell: knellBrain, wick: wickBrain };
+/** The brain for a fighter, plus what everyone should know: go for the bell, and stay inside the closing line. */
+export function brainFor(f) {
+  const own = BRAINS[f.champion];
+  return own && ((w, me, skill) => {
+    const input = own(w, me, skill), towards = (x, z) => { const d = Math.hypot(x - me.x, z - me.z) || 1; input.mx = (x - me.x) / d; input.mz = (z - me.z) / d; };
+    const { zone } = w, { bell } = w.yard;
+    if (zone && ((me.x - zone.x) / zone.rx) ** 2 + ((me.z - zone.z) / zone.rz) ** 2 > 0.6) towards(zone.x, zone.z);
+    else if (w.bellUp && me.brain.bold > 0.45 && Math.hypot(me.x - bell.x, me.z - bell.z) > 1) towards(bell.x, bell.z);
+    return input;
+  });
+}

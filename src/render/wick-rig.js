@@ -42,6 +42,7 @@ export class WickRig extends PersonRig {
     for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; this.bell.add(part(new THREE.CylinderGeometry(0.022, 0.022, 0.46, 5), iron, { at: [Math.cos(a) * 0.19, 0.02, Math.sin(a) * 0.19], ink: false })); }
     this.hands = [-1, 1].map(() => { const m = part(ball, soot, { scale: [0.12, 0.12, 0.12] }); b.add(m); return m; });
     this.arms = [arm(this, coat, 0.095), arm(this, coat, 0.095)];
+    this.tall = 3.15;
     this.pose = { yaw: 0.35, pitch: 1.1, x: 0.4, y: 0.75, z: 0.3, twist: 0, lean: 0, crouch: 0, bell: 1 };
     this.tip = new THREE.Vector3(); this.neck = new THREE.Vector3();
   }

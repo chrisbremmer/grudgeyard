@@ -8,12 +8,14 @@ const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random
 const hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
 
 export class YardView {
-  constructor(scene, yard) {
-    this.scene = scene; this.yard = yard;
+  /** Pass the last round's view as `before` and its cracks and rubble are still there. */
+  constructor(scene, yard, before = null) {
+    this.scene = scene; this.yard = yard; this.scars = [];
     this.group = new THREE.Group();
     scene.add(this.group);
     this.#floor(yard);
-    this.#walls(yard);
+    for (const mark of before?.scars.slice(-60) ?? []) this.scar(...mark);
+    this.#walls(yard, before);
     this.#below();
   }
 
@@ -86,7 +88,11 @@ export class YardView {
   }
 
   /** Permanent cracks. They stay for the whole match, like everything else that happens here. */
-  scar(x, z, size, dx = 0, dz = 0) {
+  scar(x, z, size, dx = 0, dz = 0, seed = Math.floor(Math.random() * 1e9)) {
+    this.scars.push([x, z, size, dx, dz, seed]);
+    // Seeded, so the same crack can be drawn again when the next round begins.
+    let n = seed % 2147483646 + 1;
+    const random = () => (n = n * 48271 % 2147483647) / 2147483647, rnd = (a, b) => a + random() * (b - a);
     const c = this.pen, spokes = Math.round(5 + size * 3), lean = Math.atan2(dz, dx), aimed = dx || dz;
     c.lineCap = "round"; c.lineJoin = "round";
     c.fillStyle = "rgba(110,26,20,.28)"; c.beginPath(); c.ellipse(x, z, size * 0.6, size * 0.45, lean, 0, 7); c.fill();
@@ -101,17 +107,17 @@ export class YardView {
         const a = heading + (k % 2 ? 1 : -1) * rnd(0.15, 0.5), r = reach / parts;
         const nx = px + Math.cos(a) * r, nz = pz + Math.sin(a) * r;
         line(px, pz, nx, nz, wide * (1 - k / parts) + 0.018);
-        if (k > 0 && k < parts - 1 && Math.random() < 0.6) { const b = a + (Math.random() < 0.5 ? -1 : 1) * rnd(0.6, 1.1); line(nx, nz, nx + Math.cos(b) * r * 0.9, nz + Math.sin(b) * r * 0.9, wide * 0.35 + 0.015); }
+        if (k > 0 && k < parts - 1 && random() < 0.6) { const b = a + (random() < 0.5 ? -1 : 1) * rnd(0.6, 1.1); line(nx, nz, nx + Math.cos(b) * r * 0.9, nz + Math.sin(b) * r * 0.9, wide * 0.35 + 0.015); }
         px = nx; pz = nz;
         if (k === 1) joints.push([nx, nz]);
       }
     }
     // Join some spokes near the middle, so the clay looks broken into plates.
-    joints.forEach(([ax, az], i) => { const next = joints[i + 1] ?? (aimed ? null : joints[0]); if (next && Math.random() < 0.7) line(ax, az, next[0], next[1], wide * 0.45); });
+    joints.forEach(([ax, az], i) => { const next = joints[i + 1] ?? (aimed ? null : joints[0]); if (next && random() < 0.7) line(ax, az, next[0], next[1], wide * 0.45); });
     this.texture.needsUpdate = true;
   }
 
-  #walls(yard) {
+  #walls(yard, before) {
     this.blocks = [];
     for (const wall of yard.walls) {
       const len = Math.hypot(wall.bx - wall.ax, wall.bz - wall.az), ux = (wall.bx - wall.ax) / len, uz = (wall.bz - wall.az) / len;
@@ -139,12 +145,23 @@ export class YardView {
     this.stones.frustumCulled = this.edges.frustumCulled = false;
     this.group.add(this.stones, this.edges);
     this.rubble = []; this.nextRubble = 0;
-    this.#dirty = true;
     this.hp = yard.walls.map((w) => w.hp);
     for (let i = 0; i < total; i++) this.stones.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    for (const wall of yard.walls) for (let hits = wall.max - wall.hp; hits > 0; hits--) this.#wear(wall.id, wall.hp === 0, 0, 0);
     this.#place();
+    this.rubble = (before?.rubble ?? []).filter((r) => r.s && this.#onFloor(r.x, r.z)).map((r) => ({ ...r, still: false, vx: 0, vy: 0, vz: 0, sx: 0, sz: 0 }));
+    this.nextRubble = this.rubble.length % 170;
   }
-  #dirty = false;
+
+  /** Loosen a wall, or take it down. Returns the blocks that came off. */
+  #wear(id, broke, dx, dz) {
+    const mine = this.blocks.filter((b) => b.wall === id && !b.gone).sort((a, b) => a.order - b.order), drop = broke ? mine.length : Math.ceil(mine.length * 0.22);
+    mine.forEach((b, i) => {
+      if (i < drop) b.gone = true;
+      else { b.tx = rnd(-0.16, 0.16); b.tz = rnd(-0.12, 0.12); b.yaw += rnd(-0.12, 0.12); b.x += dx * rnd(0.12); b.z += dz * rnd(0.12); }
+    });
+    return mine.slice(0, drop);
+  }
 
   #place() {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), color = new THREE.Color();
@@ -162,12 +179,7 @@ export class YardView {
   /** A wall took a hit: knock blocks loose, or bring it all down. */
   hitWall(id, broke, dx, dz) {
     this.hp[id] = this.yard.walls[id].hp;
-    const mine = this.blocks.filter((b) => b.wall === id && !b.gone).sort((a, b) => a.order - b.order);
-    const drop = broke ? mine.length : Math.ceil(mine.length * 0.22);
-    mine.forEach((b, i) => {
-      if (i < drop) { b.gone = true; this.#throwBlock(b, dx, dz, broke ? 1 : 0.45); }
-      else { b.tx = rnd(-0.16, 0.16); b.tz = rnd(-0.12, 0.12); b.yaw += rnd(-0.12, 0.12); b.x += dx * rnd(0.12); b.z += dz * rnd(0.12); }
-    });
+    for (const b of this.#wear(id, broke, dx, dz)) this.#throwBlock(b, dx, dz, broke ? 1 : 0.45);
     this.#place();
   }
 

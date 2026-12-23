@@ -28,7 +28,9 @@ export class MatchScreen {
     this.locked = true; this.onPick(n); this.sound.play("picked");
     [...$("cards").children].forEach((c, i) => { c.disabled = i !== n; c.classList.toggle("chosen", i === n); });
   }
-  #banner(title, detail = "") { $("banner").hidden = !title; if (title) { setText($("banner").children[0], title); setText($("banner").children[1], detail); } }
+  #banner(title, detail = "", small = false) {
+    $("banner").classList.toggle("small", small);
+    $("banner").hidden = !title; if (title) { setText($("banner").children[0], title); setText($("banner").children[1], detail); } }
 
   update(dt) {
     const b = this.bout; if (!b) return;
@@ -46,11 +48,11 @@ export class MatchScreen {
     if (m.phase === "ready") {
       const count = Math.ceil(TIMES.ready - m.t), last = m.changes.at(-1);
       if (count !== this.lastCount && count > 0) this.sound.play("tick"); this.lastCount = count;
-      this.#banner(m.score[0] === WINS - 1 && m.score[1] === WINS - 1 ? "Last round" : `Round ${m.round}`, m.round > 1 && last ? CHANGES[last].name : m.changesOn ? "First to three" : "First to three. The yard won't change");
+      this.#banner(m.score[0] === WINS - 1 && m.score[1] === WINS - 1 ? "Last round" : `Round ${m.round}`, m.round > 1 && last ? `${this.chooser ?? "Nobody"} chose: ${CHANGES[last].name}` : m.changesOn ? "First to three" : "First to three. The yard won't change");
     } else if (m.phase === "fight") {
       if (fresh) { this.sound.play("fight"); this.flash = { title: "Fight", detail: "", t: 0.7 }; }
       if (this.flash && (this.flash.t -= dt) <= 0) this.flash = null;
-      this.#banner(this.flash?.title, this.flash?.detail);
+      this.#banner(this.flash?.title, this.flash?.detail, !!this.flash?.detail);
     } else if (m.phase === "over") {
       const ko = b.lastKo, victim = ko && names[ko.id === "p0" ? 0 : 1], killer = ko?.by && ko.by !== ko.id ? names[ko.by === "p0" ? 0 : 1] : null;
       const how = m.winner === null ? "You took each other out" : ko ? (HOW[ko.cause] ?? ((k, v) => (k ? `${k} finished ${v} with ${ko.cause}` : `${v} is down`)))(killer, victim) : "";
@@ -60,7 +62,7 @@ export class MatchScreen {
   }
 
   #pick(fresh, m, me, names) {
-    const mine = m.chooser === me;
+    const mine = m.chooser === me; this.chooser = mine ? "You" : names[m.chooser];
     if (fresh) {
       this.locked = !mine;
       setText($("pick").querySelector("h2"), mine ? "Change the yard" : `${names[1 - me]} is changing the yard`);

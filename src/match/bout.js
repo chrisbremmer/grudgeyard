@@ -51,7 +51,7 @@ export class Bout {
   tick(input) {
     this.clock += DT * 1000;
     const before = this.m.phase, w = this.world, fighting = before === "fight", events = [];
-    w.zone = zoneAt(this.m, w.yard.bell);
+    w.zone = zoneAt(this.m, w.yard.bell); w.bellUp = fighting && this.m.bell.up;
     const own = `p${this.me}`;
     if (this.remote) {
       w.events = [];

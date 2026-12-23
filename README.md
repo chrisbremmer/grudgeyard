@@ -2,24 +2,25 @@
 
 A multiplayer arena brawler for you and your friends, played in the browser. Every ability is aimed, every round is short, and the arena remembers: walls crack and break, pits open up, and the damage stays for the whole match.
 
+![Round three on both players' screens: walls down, cracks everywhere, and two new walls the loser chose](docs/images/round-three.png)
+
 ![Knell launches a practice dummy straight through the yard wall](docs/images/wall-smash.png)
 
-**Status:** early development. You can play one fighter, Knell, against a practice dummy or a computer opponent. Online play comes next. See [STATUS.md](STATUS.md).
+**Status:** early development. Two fighters, online 1v1 over five rounds, and a computer opponent. It hasn't been playtested yet. See [STATUS.md](STATUS.md).
 
 ## Controls
 
-| Input | What Knell does |
-|---|---|
-| W A S D | Move |
-| Mouse | Aim |
-| Click, or hold | Toll: swing the bell |
-| Right click or F | Ring Out: charge and launch someone |
-| Space | Heave: leap, untouchable in the air |
-| E or Shift | Brace: block a hit and throw it back |
-| Q (half energy) | Smash Out: launch someone through a wall |
-| R (full energy) | Last Call: drop a giant bell |
-| C | Cancel a wind-up |
-| ` | Show frame rate |
+| Input | Knell | Wick |
+|---|---|---|
+| W A S D, mouse | Move and aim | Move and aim |
+| Click, or hold | Toll: swing the bell | Ember: throw fire |
+| Right click or F | Ring Out: charge and launch someone | Yank: hook someone and pull them past you |
+| Space | Heave: leap, untouchable in the air | Flicker: dart away |
+| E or Shift | Brace: block a hit and throw it back | Flare: blast away anyone close |
+| Q (half energy) | Smash Out: launch someone through a wall | Long Yank: pull someone through a wall |
+| R (full energy) | Last Call: drop a giant bell | Wildfire: a line of explosions |
+
+C cancels a wind-up. The backquote key shows frame rate and connection details.
 
 ## Run it locally
 
@@ -31,7 +32,7 @@ npm start
 
 Open http://localhost:4173 to play.
 
-The latency test is at http://localhost:4173/latency.html, and http://localhost:4173/tools/side-by-side.html shows it with two players in one window. They connect to each other through a local stand-in for the live network. Add `?delay=80&jitter=20&loss=5` to simulate a worse connection.
+To play both sides of an online match, open http://localhost:4173/tools/side-by-side.html. Two players share one window and connect through a local stand-in for the live network. Add `?delay=75&jitter=20&loss=5` to simulate a worse connection, or `?page=latency` for the latency test.
 
 ## Test
 
@@ -42,6 +43,7 @@ npm test
 ## More
 
 - [Design](docs/DESIGN.md): what the game is and why
+- [Playtest guide](docs/PLAYTEST.md): how to find out if it's fun
 - [Credits](CREDITS.md): every library, font and asset, with its license
 
 ## License

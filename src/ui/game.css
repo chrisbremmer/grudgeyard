@@ -69,7 +69,7 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #ready, #again { background: var(--bronze); }
 #ready:hover, #again:hover { background: var(--chalk); }
 #ready[aria-pressed="true"] { background: var(--team); color: var(--ink); }
-#score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: min(620px, 60vw); pointer-events: none; }
+#score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: min(520px, calc(100vw - 720px)); pointer-events: none; }
 .side { display: flex; align-items: center; justify-content: flex-end; gap: 6px; height: 40px; padding: 0 12px; border-radius: 8px; background: var(--ink); }
 .side.foe { justify-content: flex-start; }
 .side b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
@@ -82,6 +82,8 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #banner { position: absolute; left: 50%; top: 19vh; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: 92vw; text-align: center; pointer-events: none; }
 #banner strong { font: 400 clamp(38px, 7vw, 92px)/1 "Bowlby One", Impact, sans-serif; -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; }
 #banner span { padding: 7px 16px; border-radius: 8px; background: var(--ink); font-size: 18px; font-weight: 700; }
+#banner.small { top: 76px; gap: 4px; }
+#banner.small strong { font-size: 30px; -webkit-text-stroke-width: 9px; }
 #banner span:empty { display: none; }
 #pick, #result { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); width: min(760px, 94vw); display: grid; gap: 14px; justify-items: center; padding: 22px; border: 3px solid var(--ink); border-radius: 14px; background: var(--panel); text-align: center; }
 #pick h2, #result h2 { font-size: 30px; }
@@ -102,8 +104,9 @@ h2 { margin: 0; font: 400 21px/1.15 "Bowlby One", Impact, sans-serif; }
 #net { position: absolute; left: 18px; bottom: 14px; margin: 0; padding: 5px 10px; border-radius: 6px; background: var(--ink); color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
 #net.slow { color: var(--bronze); }
 [data-screen="title"] :is(header, footer, #lesson, #lobby, #score, #notice), [data-screen="play"] :is(#title, #score, #leave), [data-screen="match"] :is(#title, #lobby, #lesson, .practice) { display: none; }
-#stats { position: absolute; left: 18px; top: 84px; margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--ink); font: 14px/1.5 ui-monospace, monospace; pointer-events: none; }
-@media (max-width: 1100px) { #score { top: 72px; width: min(620px, 94vw); } #banner { top: 24vh; } }
+#stats { position: absolute; left: 18px; bottom: 52px; margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--ink); font: 14px/1.5 ui-monospace, monospace; pointer-events: none; }
+@media (max-width: 1239px) { #score { top: 72px; width: min(620px, 94vw); } #banner { top: 24vh; } #banner.small { top: 124px; } }
+@media (max-width: 1000px) { #lobby { top: 128px; } #lesson { top: 128px; left: 18px; transform: none; max-width: calc(100vw - 346px); } #net { bottom: 150px; } #stats { bottom: 186px; } }
 @media (max-width: 760px) { #lobby { left: 12px; right: 12px; width: auto; top: 190px; max-height: 42vh; } #cards { grid-template-columns: 1fr; } #cards button { min-height: 0; } }
 @media (max-width: 620px) { #abilities { gap: 2px; } #abilities li { width: 56px; } .icon { width: 48px; height: 48px; } #lesson { top: 128px; font-size: 16px; } }
 @media (max-height: 560px) { .icon { width: 46px; height: 46px; } #lesson { font-size: 16px; padding: 8px 16px; } }

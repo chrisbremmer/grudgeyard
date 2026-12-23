@@ -1,6 +1,6 @@
 # Status
 
-**Stage 2: one champion against a dummy, playable.** Needs a human to judge feel and sound. Stage 1's latency test passed on one computer; two networks still to check.
+**Stage 3: online 1v1, ready for its first playtest.** Two fighters, best of five, yard changes between rounds. Next is people playing it, following [the playtest guide](docs/PLAYTEST.md). No new fighters or finished arena art before then.
 
 ## Decisions
 - **Name:** Grudgeyard. No matches found on Steam, GitHub or a web search on 2026-12-23. This was not a trademark search.
@@ -42,11 +42,26 @@ What this suggests:
 - Played with real mouse and keyboard input in Chromium on an M1 Pro: about 120 fps, slowest frame 16 ms while sparring.
 - **Not checked:** feel, sound and fun (needs a person), slower laptops, Safari, Firefox.
 
+## Stage 3: what exists
+- **Wick**, a lamplighter who keeps his distance and yanks people into things. Own lessons, look and sounds.
+- Best of five: a bell to hold in the middle, a yard that closes in after 40 seconds, and a loser who picks one of three changes from a list of twelve. Cracks, rubble and broken walls carry over between rounds.
+- Lobby: who's here, ready up, instant rematch with a fighter swap, and the computer when nobody's around.
+- Latency and frame rate on screen during online matches. Backquote shows more.
+
+## Stage 3: how it was checked
+- 58 automated tests: full matches over good, measured and bad simulated links, with both sides agreeing on the score, damage and walls; one host per match with four people ready at once; mismatched builds; either player leaving; hidden windows; short and long disconnects; malformed messages.
+- Two copies in one browser with 150 ms of round-trip delay and 5% of messages lost: full match, rematch and leaving all worked, at 120 fps on an M1 Pro. The overlay showed a round trip of about 215 ms.
+- Bots on a simulated link like the measured one: Knell won 24 of 48 matches against Wick. In mirror matches the host won 129 of 240, which is within chance.
+- When an attack looks like a hit on the attacker's screen, the other side agrees about 90% of the time for Knell's melee and 72% for Wick's embers. The rest show as "Dodged".
+- **Not checked:** a match on the live page, two different networks, invited guests, sound, Safari, Firefox, slower laptops, and whether any of it is fun.
+
 ## Known gaps
+- With three or more people in the lobby, the others practise until a match ends. There's no spectating yet.
+- If the host leaves, the match ends and the other player returns to practice.
 - Keys can't be changed in the game yet. The bindings are already data in `src/input/controls.js`.
 - Empty space shows beside the yard when a fight moves to the left or right edge.
 
 ## Next
-- Get feedback on feel and sound before adding a second champion.
+- Play a match on the live page, first with two windows, then with a friend.
+- Run the playtest, with yard changes on and off, and decide what to keep.
 - Repeat the latency test with a phone on cellular.
-- Stage 3: online 1v1 with a second champion and arena changes between rounds.

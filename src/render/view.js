@@ -15,11 +15,14 @@ export class View {
     this.effects = new Effects(this.stage.scene);
     this.actors = new Map(); this.bricks = new Map(); this.drops = new Map();
     this.time = 0; this.watch = null; // id of the fighter the camera follows
+    this.aside = 0; // shifts the picture left, to make room for a panel
   }
 
-  load(world) {
-    this.yard?.dispose();
-    this.yard = new YardView(this.stage.scene, world.yard);
+  /** remember: keep the cracks and rubble from the round before. */
+  load(world, { remember = false } = {}) {
+    const before = this.yard;
+    this.yard = new YardView(this.stage.scene, world.yard, remember ? before : null);
+    before?.dispose();
     this.match?.dispose(); this.match = world.yard.bell ? new MatchView(this.stage.scene, world.yard) : null;
     for (const a of this.actors.values()) this.#remove(a);
     this.actors.clear();
@@ -137,7 +140,7 @@ export class View {
     const foe = this.watch !== null && world.fighters.filter((f) => f.id !== this.watch && !f.dead).map((f) => this.actors.get(f.id).at).sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz))[0];
     if (foe) { sx = sx * 0.62 + foe.x * 0.38; sz = sz * 0.68 + foe.z * 0.32; }
     // Lead slightly towards the middle, so the yard stays framed near its edges.
-    this.stage.follow(Math.max(-5.5, Math.min(5.5, sx * 0.7)), Math.max(-2.8, Math.min(3.2, sz * 0.6)) + (this.watch === null ? 4.2 : 1.2), dt);
+    this.stage.follow(Math.max(-5.5, Math.min(5.5, sx * 0.7)) + this.aside, Math.max(-2.8, Math.min(3.2, sz * 0.6)) + (this.watch === null ? 4.2 : 1.2), dt);
     this.effects.update(dt, this.stage.camera);
     this.stage.render();
   }
@@ -206,5 +209,5 @@ export class View {
   }
 
   /** Screen position above a fighter's head. */
-  above(id) { const a = this.actors.get(id); return a?.at && a.rig.root.visible ? this.stage.toScreen(a.at.x, 2.75 + Math.max(-3, a.rig.root.position.y), a.at.z) : null; }
+  above(id) { const a = this.actors.get(id); return a?.at && a.rig.root.visible ? this.stage.toScreen(a.at.x, (a.rig.tall ?? 2.75) + Math.max(-3, a.rig.root.position.y), a.at.z) : null; }
 }
