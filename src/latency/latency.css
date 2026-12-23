@@ -21,10 +21,10 @@ h1 span { display: block; margin-top: 6px; font: 700 18px/1.2 Rubik, system-ui, 
 .player { padding: 14px 0; border-top: 2px solid #4b3033; }
 .player h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 17px; }
 .player h3 i { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--ink); }
-.player h3 small { margin-left: auto; color: var(--soft); font-size: 14px; font-weight: 400; }
+.player h3 small { margin-left: auto; white-space: nowrap; color: var(--soft); font-size: 14px; font-weight: 400; }
 .player dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
 .player dt { color: var(--soft); font-size: 14px; }
-.player dd { margin: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.player dd { margin: 0; white-space: nowrap; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 8px; background: var(--chalk); color: var(--ink); font: 700 16px Rubik, system-ui, sans-serif; cursor: pointer; }
 button.quiet { background: #4b3033; color: var(--chalk); }

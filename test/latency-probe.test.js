@@ -40,19 +40,39 @@ test("a slow link is not a go", () => {
 test("a hidden page does not count as a stall", () => {
   let time = 0;
   const probe = new LatencyProbe({ now: () => time });
-  const say = (seq, h = 0) => probe.receive("b", { q: [seq, time], e: {}, h }, "a");
+  const say = (seq, hidden = 0, pauses = 0) => probe.receive("b", { q: [seq, time], e: {}, h: [hidden, pauses] }, "a");
   for (let seq = 1; seq < 50; seq += 1) { time += 33; say(seq); }
-  time += 33; say(50, 1);
-  time += 5000; say(51, 0);
-  for (let seq = 52; seq < 120; seq += 1) { time += 33; say(seq); }
+  time += 33; say(50, 1, 1);
+  time += 5000; say(51, 0, 1);
+  for (let seq = 52; seq < 120; seq += 1) { time += 33; say(seq, 0, 1); }
   assert.equal(probe.summary("b").stalls, 0);
   assert.ok(probe.summary("b").longestGap < 100);
+});
+
+test("a page hidden and shown before it could say so does not count as a stall", () => {
+  let time = 0;
+  const probe = new LatencyProbe({ now: () => time });
+  const say = (seq, pauses) => probe.receive("b", { q: [seq, time], e: {}, h: [0, pauses] }, "a");
+  for (let seq = 1; seq < 50; seq += 1) { time += 33; say(seq, 0); }
+  time += 2000; say(50, 1);
+  for (let seq = 51; seq < 120; seq += 1) { time += 33; say(seq, 1); }
+  assert.equal(probe.summary("b").stalls, 0);
+  assert.ok(probe.summary("b").longestGap < 100);
+});
+
+test("updates sent and received are counted separately", () => {
+  let time = 0;
+  const probe = new LatencyProbe({ now: () => time });
+  for (let seq = 1; seq <= 301; seq += 3) { probe.receive("b", { q: [seq, time], e: {}, h: [0, 0] }, "a"); time += 100; }
+  const { rate, sentRate } = probe.summary("b");
+  assert.equal(rate, 10);
+  assert.equal(sentRate, 30);
 });
 
 test("a visible pause counts as a stall", () => {
   let time = 0;
   const probe = new LatencyProbe({ now: () => time });
-  for (const at of [0, 33, 66, 900, 933]) { time = at; probe.receive("b", { q: [at + 1, at], e: {}, h: 0 }, "a"); }
+  for (const at of [0, 33, 66, 900, 933]) { time = at; probe.receive("b", { q: [at + 1, at], e: {}, h: [0, 0] }, "a"); }
   assert.equal(probe.summary("b").stalls, 1);
   assert.equal(probe.summary("b").longestGap, 834);
 });

@@ -4,7 +4,7 @@ import { LatencyProbe } from "../net/latency-probe.js";
 import { worstVerdict } from "../net/stats.js";
 import { ArenaView, colorOf } from "./arena-view.js";
 
-const BUILD = 1;
+const BUILD = 2;
 const RUN_SECONDS = 180;
 const SEND_MS = 1000 / 30;
 // About the size of a busy 3v3 update, so the test carries what the game will.
@@ -22,6 +22,8 @@ let room = null;
 let myPeer = null;
 let order = [];
 let ended = false;
+let fps = 0;
+let lastFrame = 0;
 
 function openLocalRoom() {
   const query = new URLSearchParams(location.search);
@@ -46,6 +48,9 @@ function others() { return room ? room.peers().filter((peer) => !peer.sameTab &&
 function links() {
   return others().map((peer) => ({ peer, summary: probe.summary(peer.peer) })).filter((link) => link.summary);
 }
+
+/** Two windows on one computer prove the page works, but say nothing about a real network. */
+const real = (active) => active.filter((link) => !link.peer.isMe);
 
 function unavailable() {
   ended = true;
@@ -78,26 +83,28 @@ function render() {
   if (!room.connected()) return say("wait", "Connecting", "Finding the other players.");
   if (document.hidden) return say("wait", "Paused", "Every window needs to be visible for the test to run.");
   if (!active.length) return say("wait", "Waiting for someone to join", "Open this page on another computer. The test starts by itself.");
-  const seconds = Math.min(...active.map((link) => link.summary.seconds));
+  const counted = real(active).length ? real(active) : active;
+  const seconds = Math.min(...counted.map((link) => link.summary.seconds));
   $("progress").firstElementChild.style.width = `${Math.min(100, (seconds / RUN_SECONDS) * 100)}%`;
-  const paused = active.some((link) => link.summary.paused);
-  const level = worstVerdict(active.map((link) => link.summary.verdict));
+  const paused = counted.some((link) => link.summary.paused);
+  const level = worstVerdict(counted.map((link) => link.summary.verdict));
   const left = Math.max(0, Math.ceil(RUN_SECONDS - seconds));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  if (paused) return say(level ?? "wait", "Paused", "Every window needs to be visible for the test to run.");
+  if (paused) return say("wait", "Paused", "Every window needs to be visible for the test to run.");
   if (!level) return say("wait", "Testing", `Move around while it runs. ${time} left.`);
+  if (!real(active).length) return say("wait", "The live connection works", "Two windows on one computer aren't a real test. Have a friend open this page on their own network.");
   const [headline, detail] = COPY[level];
   say(level, headline, left ? `${detail} Keep going for a reliable result, ${time} left.` : `${detail} Test finished, so copy the results.`);
 }
 
 function report() {
   const browser = /Edg\//.test(navigator.userAgent) ? "Edge" : /Firefox\//.test(navigator.userAgent) ? "Firefox" : /Chrome\//.test(navigator.userAgent) ? "Chrome" : /Safari\//.test(navigator.userAgent) ? "Safari" : "Other";
-  const lines = [`Grudgeyard latency test, build ${BUILD}`, `Network: ${isLocal ? `local simulation ${location.search || "(no delay)"}` : "Claude artifact"}`, `Browser: ${browser}`, `Joined as guest: ${room.peers().find((peer) => peer.sameTab)?.guest ? "yes" : "no"}`];
+  const lines = [`Grudgeyard latency test, build ${BUILD}`, `Network: ${isLocal ? `local simulation ${location.search || "(no delay)"}` : "Claude artifact"}`, `Browser: ${browser}`, `This page: ${Math.round(fps)} frames a second`, `Joined as guest: ${room.peers().find((peer) => peer.sameTab)?.guest ? "yes" : "no"}`];
   for (const [name, value] of Object.entries(checks)) lines.push(`${name}: ${value}`);
   for (const { peer, summary: s } of links()) {
     lines.push("", peer.isMe ? "To my other window (same computer, not a real test)" : `To player ${order.indexOf(peer.peer) + 1}${peer.guest ? " (guest)" : ""}`,
-      `Result: ${s.verdict ?? "not enough data"}`, `Round trip: median ${ms(s.median)}, p95 ${ms(s.p95)}, p99 ${ms(s.p99)}`,
-      `Longest gap: ${ms(s.longestGap)}, gaps over 500 ms: ${s.stalls}`, `Updates per second: ${s.rate.toFixed(1)}`, `Samples: ${s.samples} over ${Math.round(s.seconds)} s`);
+      `Result: ${peer.isMe ? "none, needs another computer" : s.verdict ?? "not enough data"}`, `Round trip: median ${ms(s.median)}, p95 ${ms(s.p95)}, p99 ${ms(s.p99)}`,
+      `Longest gap: ${ms(s.longestGap)}, gaps over 500 ms: ${s.stalls}`, `Updates per second: ${s.sentRate.toFixed(1)} sent, ${s.rate.toFixed(1)} received`, `Samples: ${s.samples} over ${Math.round(s.seconds)} s`);
   }
   return lines.join("\n");
 }
@@ -165,7 +172,13 @@ $("copy").addEventListener("click", async () => {
   }
 });
 
-(function frame(now) { view.frame(now ?? performance.now(), myPeer, order); requestAnimationFrame(frame); })();
+requestAnimationFrame(function frame() {
+  const now = performance.now();
+  if (lastFrame) fps += (1000 / Math.max(1, now - lastFrame) - fps) * 0.05;
+  lastFrame = now;
+  view.frame(now, myPeer, order);
+  requestAnimationFrame(frame);
+});
 setInterval(render, 250);
 if (isLocal) start(openLocalRoom());
 else {

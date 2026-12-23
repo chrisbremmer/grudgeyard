@@ -11,6 +11,7 @@ export class LatencyProbe {
   #seq = 0;
   #links = new Map();
   #hidden = false;
+  #pauses = 0;
   #ignoreUntil = -Infinity;
 
   constructor({ now = () => performance.now() } = {}) { this.#now = now; }
@@ -20,11 +21,15 @@ export class LatencyProbe {
     const now = this.#now();
     const echoes = {};
     for (const [peer, link] of this.#links) if (link.lastSeq !== null) echoes[peer] = [link.lastSeq, link.lastClock, Math.round(now - link.lastAt)];
-    return { q: [++this.#seq, Math.round(now)], e: echoes, h: this.#hidden ? 1 : 0 };
+    return { q: [++this.#seq, Math.round(now)], e: echoes, h: [this.#hidden ? 1 : 0, this.#pauses] };
   }
 
-  /** Browsers pause hidden pages, which would look like a bad network, so those samples are skipped. */
+  /**
+   * Browsers pause hidden pages, which would look like a bad network, so those samples are skipped.
+   * The pause count catches a page that was hidden and shown again before it could say so.
+   */
   setHidden(hidden) {
+    if (hidden && !this.#hidden) this.#pauses += 1;
     if (this.#hidden && !hidden) this.#ignoreUntil = this.#now() + 1000;
     this.#hidden = hidden;
   }
@@ -37,18 +42,21 @@ export class LatencyProbe {
     if (!link) this.#links.set(peer, (link = this.#newLink()));
     if (link.lastSeq !== null && seq <= link.lastSeq) return;
 
-    const paused = this.#hidden || presence.h === 1 || now < this.#ignoreUntil;
+    const [hidden, pauses] = Array.isArray(presence.h) ? presence.h : [0, 0];
+    const paused = this.#hidden || hidden === 1 || pauses !== (link.pauses ?? pauses) || now < this.#ignoreUntil;
+    link.pauses = pauses;
     if (paused) link.ignoreUntil = now + 1000;
     link.paused = paused || now < link.ignoreUntil;
     if (!link.paused) {
       if (link.activeAt !== null) {
         const gap = now - link.activeAt;
         link.activeMs += gap;
+        link.sent += seq - link.lastSeq;
+        link.received += 1;
         link.longestGap = Math.max(link.longestGap, gap);
         if (gap > TARGETS.stallMs) link.stalls += 1;
       }
       link.activeAt = now;
-      link.updates += 1;
     } else {
       link.activeAt = null;
     }
@@ -69,8 +77,8 @@ export class LatencyProbe {
 
   reset() {
     for (const [peer, link] of this.#links) {
-      const { lastSeq, lastClock, lastAt, lastEcho } = link;
-      this.#links.set(peer, { ...this.#newLink(), lastSeq, lastClock, lastAt, lastEcho });
+      const { lastSeq, lastClock, lastAt, lastEcho, pauses } = link;
+      this.#links.set(peer, { ...this.#newLink(), lastSeq, lastClock, lastAt, lastEcho, pauses });
     }
   }
 
@@ -87,13 +95,14 @@ export class LatencyProbe {
       p99: quantile(link.samples, 0.99),
       longestGap: link.longestGap,
       stalls: link.stalls,
-      rate: seconds > 0 ? (link.updates - 1) / seconds : 0,
+      rate: seconds > 0 ? link.received / seconds : 0,
+      sentRate: seconds > 0 ? link.sent / seconds : 0,
       paused: link.paused || (link.lastAt !== null && this.#hidden),
     };
     return { ...result, verdict: verdict(result) };
   }
 
   #newLink() {
-    return { lastSeq: null, lastClock: 0, lastAt: null, lastEcho: 0, samples: [], recent: null, activeAt: null, activeMs: 0, updates: 0, longestGap: 0, stalls: 0, paused: false, ignoreUntil: -Infinity };
+    return { lastSeq: null, lastClock: 0, lastAt: null, lastEcho: 0, samples: [], recent: null, activeAt: null, activeMs: 0, received: 0, sent: 0, pauses: null, longestGap: 0, stalls: 0, paused: false, ignoreUntil: -Infinity };
   }
 }
